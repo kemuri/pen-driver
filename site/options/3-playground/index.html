@@ -1,0 +1,1526 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wdrive: a pen tablet driver for the Mac you can play with</title>
+<meta name="description" content="wdrive is a free, open source, native macOS driver for Wacom and XP-Pen pen tablets. All the features, none of the bloat.">
+<link rel="icon" href="../../assets/icon.png">
+<script>
+  (function () {
+    try {
+      var q = /[?&]theme=(light|dark)/.exec(location.search);
+      var t = q ? q[1] : localStorage.getItem('wdrive-theme');
+      if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@400..800&display=swap" rel="stylesheet">
+<style>
+  :root, [data-theme="dark"] {
+    --paper: #0F0C07;
+    --ink: #DCD8D2;
+    --accent: #FFCD28;
+    --tile: #1A1610;
+    --tile2: #262019;
+    --well: #0F0C07;
+    --mute: rgba(220, 216, 210, .62);
+    --faint: rgba(220, 216, 210, .38);
+    --line: rgba(220, 216, 210, .13);
+    --on-accent: #1C1505;
+    --pen: #2E2A24;
+    --pen-hi: rgba(255, 255, 255, .14);
+    color-scheme: dark;
+  }
+  [data-theme="light"] {
+    --paper: #F5F2EC;
+    --ink: #26221C;
+    --accent: #E39A00;
+    --tile: #EAE5DC;
+    --tile2: #DCD5C8;
+    --well: #F8F6F1;
+    --mute: rgba(38, 34, 28, .66);
+    --faint: rgba(38, 34, 28, .42);
+    --line: rgba(38, 34, 28, .14);
+    --on-accent: #1F1500;
+    --pen: #2A2621;
+    --pen-hi: rgba(255, 255, 255, .18);
+    color-scheme: light;
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    transition: background-color .25s, color .25s;
+  }
+  a { color: inherit; }
+  img { display: block; }
+  .display { font-family: "Funnel Display", -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+  .mono { font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
+
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+  canvas:focus-visible { outline-offset: -2px; }
+
+  .wrap { max-width: 1296px; margin: 0 auto; padding: 0 32px; }
+
+  /* ---------- header ---------- */
+  .top { display: flex; align-items: center; justify-content: space-between; height: 72px; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 650; font-size: 18px; letter-spacing: -.01em; }
+  .brand img { width: 30px; height: 30px; margin: -3px; }
+  .top nav { display: flex; align-items: center; gap: 6px; }
+  .navlink { text-decoration: none; color: var(--mute); padding: 8px 12px; border-radius: 999px; font-size: 15px; }
+  .navlink:hover { color: var(--ink); background: var(--tile); }
+  .themebtn {
+    display: inline-flex; align-items: center; gap: 8px;
+    border: 1px solid var(--line); background: transparent; color: var(--ink);
+    font: inherit; font-size: 14px; padding: 7px 12px 7px 9px; border-radius: 999px; cursor: pointer;
+  }
+  .themebtn:hover { background: var(--tile); }
+  .themebtn .orb { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--ink); position: relative; overflow: hidden; }
+  .themebtn .orb::after { content: ""; position: absolute; inset: 0 0 0 50%; background: var(--ink); }
+
+  /* ---------- hero ---------- */
+  .hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 40px; align-items: end; padding: 56px 0 48px; }
+  .hero h1 {
+    font-family: "Funnel Display", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    font-weight: 700; font-size: clamp(44px, 6.6vw, 92px); line-height: .96; letter-spacing: -.035em;
+    margin: 0 0 22px; max-width: 11.5em; text-wrap: balance;
+  }
+  .hero p.lede { font-size: clamp(17px, 1.6vw, 20px); line-height: 1.45; color: var(--mute); max-width: 36em; margin: 0 0 28px; }
+  .hero p.lede strong { color: var(--ink); font-weight: 600; }
+  .ctas { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 10px; text-decoration: none;
+    font-weight: 600; font-size: 16px; padding: 14px 22px; border-radius: 14px;
+    border: 1px solid transparent; transition: transform .12s;
+  }
+  .btn:active { transform: translateY(1px) scale(.99); }
+  .btn-main { background: var(--accent); color: var(--on-accent); }
+  .btn-main:hover { filter: brightness(1.06); }
+  .btn-ghost { border-color: var(--line); color: var(--ink); background: var(--tile); }
+  .btn-ghost:hover { border-color: var(--faint); }
+  .btn svg { width: 18px; height: 18px; flex: none; }
+  .req { margin: 16px 0 0; font-size: 14px; color: var(--faint); }
+  .hero-icon { position: relative; width: 196px; height: 196px; margin-bottom: 4px; }
+  .hero-icon img { width: 100%; height: 100%; transform: rotate(-7deg); transition: transform .35s cubic-bezier(.3, 1.6, .5, 1); }
+  .hero-icon:hover img { transform: rotate(4deg) scale(1.03); }
+  .hero-icon .note {
+    position: absolute; left: -128px; bottom: -6px; width: 150px;
+    font-size: 14px; line-height: 1.3; color: var(--mute); transform: rotate(-4deg);
+  }
+  .hero-icon .note svg { display: block; margin: 0 0 4px 64px; color: var(--faint); }
+
+  /* ---------- board ---------- */
+  .board { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 14px; padding-bottom: 96px; }
+  .tile {
+    position: relative; background: var(--tile); border-radius: 26px; padding: 26px;
+    display: flex; flex-direction: column; min-width: 0;
+  }
+  .tile h2, .tile h3 {
+    font-family: "Funnel Display", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    margin: 0; font-weight: 700; letter-spacing: -.02em; line-height: 1.04; text-wrap: balance;
+  }
+  .tile h2 { font-size: clamp(28px, 2.7vw, 38px); }
+  .tile h3 { font-size: 22px; }
+  .cap { margin: 10px 0 0; color: var(--mute); font-size: 15.5px; line-height: 1.45; max-width: 44ch; }
+  .hint { font-size: 13.5px; color: var(--faint); margin: 0; line-height: 1.4; }
+  .hint b { color: var(--ink); font-weight: 600; }
+  .well { position: relative; background: var(--well); border-radius: 18px; overflow: hidden; }
+  .well canvas { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .tile-head { display: flex; justify-content: space-between; gap: 20px; align-items: flex-start; }
+
+  .s-tap   { grid-column: span 7; }
+  .s-press { grid-column: span 5; }
+  .s-map   { grid-column: span 8; border-radius: 20px; }
+  .s-edge  { grid-column: span 4; border-radius: 20px; padding: 0; overflow: hidden; }
+  .s-bloat { grid-column: span 4; background: var(--ink); color: var(--paper); border-radius: 6px; }
+  .s-speed { grid-column: span 5; background: transparent; padding: 26px 8px; border-radius: 0; border-top: 2px solid var(--ink); border-bottom: 1px solid var(--line); }
+  .s-keys  { grid-column: span 3; border-radius: 16px; }
+  .s-pen   { grid-column: span 5; border-radius: 16px; }
+  .s-left  { grid-column: span 3; border-radius: 16px; }
+  .s-oss   { grid-column: span 4; background: transparent; border: 1.5px dashed var(--faint); border-radius: 16px; }
+  .s-mini  { grid-column: span 3; border-radius: 12px; padding: 20px; background: transparent; border: 1px solid var(--line); }
+
+  /* ---------- controls ---------- */
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; margin-top: 16px; }
+  .switch {
+    display: inline-flex; align-items: center; gap: 10px; background: none; border: 0; color: var(--ink);
+    font: inherit; font-size: 15px; font-weight: 550; cursor: pointer; padding: 2px 0;
+  }
+  .switch .trk { width: 42px; height: 25px; border-radius: 99px; background: var(--tile2); position: relative; transition: background .2s; flex: none; }
+  .switch .trk::after {
+    content: ""; position: absolute; top: 3px; left: 3px; width: 19px; height: 19px; border-radius: 50%;
+    background: var(--ink); transition: transform .2s cubic-bezier(.3, 1.4, .5, 1);
+  }
+  .switch[aria-checked="true"] .trk { background: var(--accent); }
+  .switch[aria-checked="true"] .trk::after { transform: translateX(17px); background: var(--on-accent); }
+  .s-bloat .switch { color: var(--paper); }
+
+  .slider { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; flex: 1 1 260px; min-width: 220px; }
+  .slider label { font-size: 15px; font-weight: 550; }
+  .slider output { font-size: 14px; color: var(--mute); min-width: 5.2em; text-align: right; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 26px; background: transparent; margin: 0; cursor: pointer; }
+  input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, var(--ink) 0 var(--fill, 30%), var(--tile2) var(--fill, 30%)); }
+  input[type=range]::-moz-range-track { height: 4px; border-radius: 4px; background: var(--tile2); }
+  input[type=range]::-moz-range-progress { height: 4px; border-radius: 4px; background: var(--ink); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 24px; border-radius: 7px; background: var(--ink); margin-top: -10px; border: 3px solid var(--tile); }
+  input[type=range]::-moz-range-thumb { width: 12px; height: 20px; border-radius: 7px; background: var(--ink); border: 3px solid var(--tile); }
+  input[type=range]:disabled { opacity: .35; cursor: not-allowed; }
+  input[type=range]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+
+  .seg { display: inline-flex; background: var(--tile2); border-radius: 10px; padding: 3px; }
+  .seg button {
+    border: 0; background: none; color: var(--mute); font: inherit; font-size: 14px; font-weight: 550;
+    padding: 6px 12px; border-radius: 8px; cursor: pointer;
+  }
+  .seg button[aria-pressed="true"] { background: var(--tile); color: var(--ink); box-shadow: 0 1px 0 var(--line); }
+  [data-theme="light"] .seg button[aria-pressed="true"] { background: var(--well); }
+  .textbtn { border: 0; background: none; color: var(--ink); font: inherit; font-size: 14px; font-weight: 550; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--faint); cursor: pointer; padding: 4px 2px; }
+
+  .readout { display: flex; gap: 18px; flex-wrap: wrap; font-size: 14px; color: var(--mute); }
+  .readout b { color: var(--ink); font-weight: 600; }
+
+  /* ---------- tap ---------- */
+  .tap-well { height: 360px; margin-top: 20px; }
+  .tap-bottom { display: flex; justify-content: space-between; align-items: center; gap: 12px 20px; flex-wrap: wrap; margin-top: 12px; }
+  .toast {
+    position: absolute; left: 50%; top: 14px; transform: translate(-50%, -8px); opacity: 0;
+    background: var(--ink); color: var(--paper); font-size: 14px; font-weight: 600; padding: 7px 13px; border-radius: 99px;
+    transition: opacity .2s, transform .2s; pointer-events: none; white-space: nowrap;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .toast.miss { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+
+  /* ---------- pressure ---------- */
+  .press-well { height: 248px; margin-top: 20px; }
+  .meter { margin-top: 16px; }
+  .meter-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; color: var(--mute); margin-bottom: 8px; gap: 10px; }
+  .meter-top .mono b { color: var(--ink); font-weight: 600; }
+  .bar { position: relative; height: 12px; border-radius: 99px; background: var(--tile2); overflow: visible; }
+  .bar-fill { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 99px; background: var(--ink); }
+  .bar.clicking .bar-fill { background: var(--accent); }
+  .bar-tip { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--accent); border-radius: 2px; left: 10%; }
+  .lamp { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; color: var(--faint); }
+  .lamp i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid currentColor; }
+  .lamp.on { color: var(--ink); }
+  .lamp.on i { background: var(--accent); border-color: var(--accent); }
+
+  /* ---------- map ---------- */
+  .map-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .map-well { height: 300px; margin-top: 20px; }
+  .chip { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; padding: 5px 11px; border-radius: 99px; background: var(--tile2); }
+  .chip i { width: 12px; height: 12px; border: 1.5px solid var(--accent); border-radius: 50%; transition: transform .25s; }
+
+  /* ---------- edge ---------- */
+  .edge-well { height: 330px; border-radius: 0; }
+  .edge-text { padding: 22px 26px 26px; }
+
+  /* ---------- bloat ---------- */
+  .s-bloat h2 { font-size: clamp(28px, 2.5vw, 34px); }
+  .nope { list-style: none; padding: 0; margin: 20px 0 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .nope button {
+    font: inherit; font-size: 16px; font-weight: 550; color: var(--paper); background: transparent; cursor: pointer;
+    border: 1.5px solid color-mix(in srgb, var(--paper) 35%, transparent); border-radius: 99px; padding: 6px 13px;
+    text-decoration: line-through; text-decoration-thickness: 2px; text-decoration-color: var(--accent);
+  }
+  [data-theme="light"] .nope button { text-decoration-color: #FFCD28; }
+  .nope button.shake { animation: shake .4s; }
+  @keyframes shake { 20% { transform: translateX(-5px) } 40% { transform: translateX(5px) } 60% { transform: translateX(-3px) } 80% { transform: translateX(2px) } }
+  .s-bloat .cap { color: color-mix(in srgb, var(--paper) 72%, transparent); }
+  .nope-say { margin-top: auto; padding-top: 18px; font-size: 14px; min-height: 2.6em; color: color-mix(in srgb, var(--paper) 72%, transparent); }
+
+  /* ---------- speed ---------- */
+  .s-speed h2 { font-size: clamp(34px, 3.6vw, 52px); letter-spacing: -.03em; }
+  .pipe { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 22px 0 0; font-size: 14px; }
+  .pipe span { padding: 6px 11px; border-radius: 8px; border: 1px solid var(--line); }
+  .pipe span.hot { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .pipe em { font-style: normal; color: var(--faint); }
+  .s-speed .cap { max-width: 48ch; }
+
+  /* ---------- keys ---------- */
+  .keys { display: flex; gap: 10px; margin-top: 18px; }
+  .key {
+    width: 56px; height: 52px; border-radius: 11px; border: 1px solid var(--line); cursor: pointer;
+    background: var(--tile2); color: var(--ink); font-size: 22px; font-family: inherit;
+    box-shadow: 0 3px 0 var(--line), inset 0 1px 0 var(--pen-hi); transition: transform .08s, box-shadow .08s, background .15s;
+  }
+  .key[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); transform: translateY(2px); box-shadow: 0 1px 0 var(--line); }
+  .keypad {
+    margin-top: 14px; min-height: 78px; flex: 1 1 auto; max-height: 140px; border-radius: 12px; border: 1.5px dashed var(--faint); display: grid; place-items: center;
+    cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: none; font-size: 15px; color: var(--mute); text-align: center; padding: 0 10px;
+    background: var(--well);
+  }
+  .keypad b { font-size: 22px; color: var(--ink); font-weight: 600; }
+
+  /* ---------- pen ---------- */
+  .pen-wrap { margin: 30px 0 6px; padding: 0 6px; }
+  .pen { display: flex; align-items: center; height: 46px; filter: drop-shadow(0 6px 10px rgba(0,0,0,.25)); }
+  .pen-nib { width: 14px; height: 6px; background: #8C877F; clip-path: polygon(0 50%, 100% 0, 100% 100%); }
+  .pen-cone { width: 54px; height: 24px; background: linear-gradient(#3A352E, #24211C); clip-path: polygon(0 38%, 100% 0, 100% 100%, 0 62%); }
+  .pen-body { flex: 1; height: 26px; border-radius: 3px 8px 8px 3px; position: relative; background: linear-gradient(#3A352E, var(--pen) 45%, #1E1B17); box-shadow: inset 0 1px 0 var(--pen-hi); }
+  .pen-body::after { content: ""; position: absolute; right: 22%; top: 0; bottom: 0; width: 2px; background: rgba(0,0,0,.35); }
+  .pbtn {
+    position: absolute; top: -9px; height: 14px; width: 15%; border-radius: 7px 7px 3px 3px; border: 0; cursor: pointer;
+    background: linear-gradient(#57514A, #39342E); box-shadow: inset 0 1px 0 rgba(255,255,255,.18); transition: transform .08s, background .15s;
+  }
+  .pbtn.lower { left: 7%; }
+  .pbtn.upper { left: 23.5%; }
+  .pbtn:hover, .peraser:hover { background: linear-gradient(#6A635B, #48423B); }
+  .pbtn.down { transform: translateY(4px); background: var(--accent); }
+  .peraser {
+    width: 40px; height: 28px; border: 0; border-radius: 4px 14px 14px 4px; cursor: pointer; margin-left: 2px;
+    background: linear-gradient(#4A443D, #2A2621); box-shadow: inset 0 1px 0 rgba(255,255,255,.14); transition: transform .08s, background .15s;
+  }
+  .peraser.down { transform: translateX(4px); background: var(--accent); }
+  .pen-labels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 22px; }
+  .pen-labels label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--mute); }
+  .pen-labels select {
+    font: inherit; font-size: 14px; font-weight: 550; color: var(--ink); background: var(--tile2); border: 0;
+    border-radius: 9px; padding: 8px 10px; width: 100%; cursor: pointer;
+  }
+  .pen-out { margin-top: 16px; height: 86px; border-radius: 12px; background: var(--well); position: relative; overflow: hidden; display: grid; place-items: center; font-size: 15px; color: var(--mute); }
+  .pen-out .ctx {
+    position: absolute; background: var(--tile2); border-radius: 8px; padding: 5px; font-size: 13px; color: var(--ink); min-width: 118px;
+    box-shadow: 0 8px 18px rgba(0,0,0,.3); border: 1px solid var(--line); animation: pop .16s ease-out;
+  }
+  .pen-out .ctx div { padding: 2px 8px; border-radius: 4px; }
+  .pen-out .ctx div:first-child { background: var(--accent); color: var(--on-accent); }
+  .pen-out .said { font-weight: 600; color: var(--ink); animation: pop .16s ease-out; display: inline-flex; align-items: center; gap: 8px; }
+  .pen-out .ring { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--accent); animation: ring .5s ease-out forwards; position: absolute; }
+  @keyframes pop { from { transform: scale(.9); opacity: 0 } }
+  @keyframes ring { from { transform: scale(.4); opacity: 1 } to { transform: scale(2); opacity: 0 } }
+
+  /* ---------- left ---------- */
+  .lefty { margin: 22px auto 8px; width: 100%; max-width: 250px; aspect-ratio: 1.55; cursor: pointer; border: 0; background: none; padding: 0; display: block; }
+  .lefty svg { width: 100%; height: 100%; transition: transform .7s cubic-bezier(.6, -.2, .3, 1.25); display: block; }
+  .lefty.flip svg { transform: rotate(180deg); }
+  .lefty .surf { fill: var(--well); }
+  .lefty .body { fill: var(--tile2); }
+  .lefty .k { fill: var(--tile); stroke: var(--line); }
+  .lefty .arrow { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; transition: transform .7s cubic-bezier(.6, -.2, .3, 1.25); transform-origin: 112px 62px; }
+  .lefty.flip .arrow { transform: rotate(180deg); }
+
+  /* ---------- oss ---------- */
+  .s-oss .btn { margin-top: auto; align-self: flex-start; }
+  .s-oss .cap { margin-bottom: 22px; }
+  .s-oss .code { font-size: 13px; color: var(--faint); margin: 18px 0 22px; line-height: 1.6; white-space: pre; overflow: hidden; }
+  .s-oss .code b { color: var(--accent); font-weight: 500; }
+
+  .s-mini h3 { font-size: 19px; }
+  .s-mini .cap { font-size: 14.5px; margin-top: 8px; }
+  .s-mini .switch { margin-top: 14px; font-size: 14px; }
+
+  /* ---------- end ---------- */
+  .end { padding: 40px 0 72px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 32px; align-items: end; border-top: 2px solid var(--ink); }
+  .end h2 { font-family: "Funnel Display", -apple-system, BlinkMacSystemFont, system-ui, sans-serif; font-size: clamp(40px, 5.4vw, 76px); line-height: .98; letter-spacing: -.035em; margin: 0 0 14px; font-weight: 700; text-wrap: balance; }
+  .end p { color: var(--mute); font-size: 18px; margin: 0; max-width: 34em; }
+  .end .ctas { justify-content: flex-end; }
+  .end .req { text-align: right; font-size: 14px; color: var(--faint); margin-top: 16px; max-width: none; }
+  footer { border-top: 1px solid var(--line); padding: 22px 0 36px; font-size: 13.5px; color: var(--faint); display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+  footer p { margin: 0; max-width: 70ch; }
+  footer a { color: var(--mute); }
+
+  /* ---------- responsive ---------- */
+  @media (max-width: 1100px) {
+    .board { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-flow: row dense; }
+    .s-tap, .s-map, .s-speed { grid-column: span 6; }
+    .s-press, .s-edge, .s-bloat, .s-keys, .s-oss, .s-left { grid-column: span 3; }
+    .s-pen { grid-column: span 6; }
+    .s-mini { grid-column: span 3; }
+    .hero-icon { width: 150px; height: 150px; }
+  }
+  @media (max-width: 720px) {
+    .wrap { padding: 0 16px; }
+    .top { height: 60px; }
+    .navlink { display: none; }
+    .hero { grid-template-columns: 1fr; padding: 28px 0 32px; gap: 0; }
+    .hero-icon { order: -1; width: 96px; height: 96px; margin: 0 0 18px -8px; }
+    .hero-icon .note { display: none; }
+    .btn { padding: 13px 18px; }
+    .ctas .btn { flex: 1 1 auto; justify-content: center; }
+    .board { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .board > * { grid-column: 1 / -1 !important; }
+    .tile { padding: 20px; }
+    .s-tap, .s-press, .s-map, .s-edge { border-radius: 22px; }
+    .s-edge { padding: 0; }
+    .edge-text { padding: 18px 20px 22px; }
+    .s-speed { padding: 24px 2px; }
+    .tap-well { height: 280px; }
+    .press-well { height: 210px; }
+    .map-well { height: 400px; }
+    .edge-well { height: 270px; }
+    .pen-labels { grid-template-columns: 1fr; }
+    .end { grid-template-columns: 1fr; }
+    .end .ctas { justify-content: flex-start; }
+    .end .req { text-align: left; }
+    .tile-head { flex-direction: column; gap: 0; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="#" aria-label="wdrive home"><img src="../../assets/icon.png" alt="" width="30" height="30">wdrive</a>
+    <nav>
+      <a class="navlink" href="https://github.com/kemuri/pen-driver">GitHub</a>
+      <button class="themebtn" id="themeBtn" type="button" aria-label="Switch to day appearance"><span class="orb" aria-hidden="true"></span><span id="themeLabel">Day</span></button>
+    </nav>
+  </header>
+
+  <section class="hero">
+    <div>
+      <h1>The whole driver fits on one page.</h1>
+      <p class="lede">wdrive is a <strong>free, open source, native Mac driver</strong> for Wacom and XP-Pen tablets. Every tile below is one of its features, working. Your pointer is the pen, so go on and press things.</p>
+      <div class="ctas">
+        <a class="btn btn-main" href="https://github.com/kemuri/pen-driver/releases/latest">
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3v10m0 0l-4-4m4 4l4-4M4 16h12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Download for Mac
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/kemuri/pen-driver">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+          Source on GitHub
+        </a>
+      </div>
+      <p class="req">macOS 15 or later. Apple silicon and Intel. Free.</p>
+    </div>
+    <div class="hero-icon">
+      <img src="../../assets/icon.png" alt="The wdrive app icon: a pen writing a squiggle" width="196" height="196">
+      <div class="note" aria-hidden="true">
+        It's all real down there. Try it.
+        <svg width="40" height="36" viewBox="0 0 40 36" fill="none"><path d="M4 2c2 14 12 24 30 28m0 0l-8 2m8-2l-4-7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+    </div>
+  </section>
+
+  <main class="board">
+
+    <!-- Tap stability -->
+    <article class="tile s-tap" aria-labelledby="tap-h">
+      <div class="tile-head">
+        <div>
+          <h2 id="tap-h">Taps that stay taps.</h2>
+          <p class="cap">After the pen touches down, the pointer holds still until the pen clearly moves. Taps don't turn into tiny drags, and double-clicks land.</p>
+        </div>
+        <div class="readout mono" aria-live="polite" style="flex:none;padding-top:6px">
+          <span><b id="nClicks">0</b> clicks</span><span><b id="nDrags">0</b> drags</span>
+        </div>
+      </div>
+      <div class="well tap-well">
+        <canvas id="tapCanvas" tabindex="0" aria-label="Tap pad. Press Enter or Space to tap with the simulated pen."></canvas>
+        <div class="toast" id="tapToast" role="status"></div>
+      </div>
+      <div class="tap-bottom">
+        <p class="hint"><b>Tap the pad, then double-tap.</b> The pen here is simulated and a little shaky. Each slip is drawn 70 times bigger, and the dashed ring is the guard.</p>
+      </div>
+      <div class="controls">
+        <button class="switch" id="guardSw" role="switch" aria-checked="true" type="button"><span class="trk" aria-hidden="true"></span>Tap stability</button>
+        <div class="slider">
+          <label for="guardMm">Hold for</label>
+          <input id="guardMm" type="range" min="0" max="0.6" step="0.05" value="0.2">
+          <output class="mono" id="guardOut" for="guardMm">0.20 mm</output>
+        </div>
+      </div>
+    </article>
+
+    <!-- Pressure -->
+    <article class="tile s-press" aria-labelledby="press-h">
+      <h2 id="press-h">Press harder, the hill grows.</h2>
+      <p class="cap">Tablet mode sends pressure (8192 levels on an Intuos Pro) and tilt to drawing apps. Tip feel sets how hard you press before it clicks.</p>
+      <div class="well press-well">
+        <canvas id="pressCanvas" tabindex="0" aria-label="Pressure pad. Hold the mouse button, a finger, or the Space key to press."></canvas>
+      </div>
+      <div class="meter">
+        <div class="meter-top">
+          <span class="mono" id="pressRead"><b>0</b> of 8192</span>
+          <span class="lamp" id="lamp"><i></i>Click</span>
+        </div>
+        <div class="bar" id="bar"><div class="bar-fill" id="barFill"></div><div class="bar-tip" id="barTip" title="Tip feel"></div></div>
+      </div>
+      <div class="controls">
+        <div class="seg" role="group" aria-label="Pen mode">
+          <button type="button" aria-pressed="true" data-mode="tablet">Tablet mode</button>
+          <button type="button" aria-pressed="false" data-mode="mouse">Mouse mode</button>
+        </div>
+        <div class="slider" style="flex-basis:200px">
+          <label for="tipFeel">Tip feel</label>
+          <input id="tipFeel" type="range" min="0" max="60" step="1" value="10">
+          <output class="mono" id="tipOut" for="tipFeel">10%</output>
+        </div>
+      </div>
+      <p class="hint" id="pressHint" style="margin-top:14px"><b>Press and hold.</b> The longer you hold, the harder you're pressing. These are the app's own preview dots.</p>
+    </article>
+
+    <!-- Mapping -->
+    <article class="tile s-map" aria-labelledby="map-h">
+      <div class="tile-head">
+        <div>
+          <h2 id="map-h">Draw a circle, get a circle.</h2>
+          <p class="cap">Map the tablet to the main display, one display, or all of them. Keep proportions and the active area takes the screens' shape, so circles stay round. Or drag its edges and corners to make your own.</p>
+        </div>
+        <span class="chip mono" id="roundChip" style="flex:none;margin-top:6px"><i id="roundIcon"></i><span id="roundTxt">round</span></span>
+      </div>
+      <div class="well map-well">
+        <canvas id="mapCanvas" tabindex="0" aria-label="Tablet mapping. Drag the active area or its corners. Arrow keys move it, Shift with arrows resizes it."></canvas>
+      </div>
+      <div class="controls">
+        <div class="seg" role="group" aria-label="Map to">
+          <button type="button" aria-pressed="false" data-map="main">Main display</button>
+          <button type="button" aria-pressed="true" data-map="all">All displays</button>
+        </div>
+        <button class="switch" id="keepSw" role="switch" aria-checked="true" type="button"><span class="trk" aria-hidden="true"></span>Keep proportions</button>
+        <button class="textbtn" id="fillBtn" type="button">Fill the tablet</button>
+        <p class="hint" style="flex:1 1 220px"><b>Drag the area, pull a corner.</b> Hover the tablet to move the pen.</p>
+      </div>
+    </article>
+
+    <!-- Screen edges -->
+    <article class="tile s-edge" aria-labelledby="edge-h">
+      <div class="well edge-well">
+        <canvas id="edgeCanvas" tabindex="0" aria-label="Screen edges. Move past the bottom edge to show the Dock. Arrow keys move the pen."></canvas>
+      </div>
+      <div class="edge-text">
+        <h2 id="edge-h">Edges that act like edges.</h2>
+        <p class="cap">Past the edge of the area, the pointer rests on the screen edge, so a hidden Dock and hot corners work like they do with a mouse.</p>
+        <p class="hint" style="margin-top:12px"><b>Push past the bottom edge.</b> Or the top left corner.</p>
+      </div>
+    </article>
+
+    <!-- Bloat -->
+    <article class="tile s-bloat" aria-labelledby="bloat-h">
+      <h2 id="bloat-h">All the features. None of the bloat.</h2>
+      <p class="cap">What you won't find in wdrive. Tap one to try adding it back.</p>
+      <ul class="nope" id="nope">
+        <li><button type="button">Electron</button></li>
+        <li><button type="button">Background services</button></li>
+        <li><button type="button">A kernel extension</button></li>
+        <li><button type="button">An account</button></li>
+        <li><button type="button">Telemetry</button></li>
+        <li><button type="button">Per-model tables</button></li>
+      </ul>
+      <p class="nope-say" id="nopeSay" aria-live="polite">It reads each tablet's own HID report descriptor, so there's no list of models to keep up to date.</p>
+    </article>
+
+    <!-- Speed -->
+    <article class="tile s-speed" aria-labelledby="speed-h">
+      <h2 id="speed-h">One thread. No&nbsp;queue.</h2>
+      <p class="cap">A single real-time thread reads each pen report from the tablet, decodes it and moves the pointer in the same step. No queues or thread hops, so a busy Mac doesn't add lag. Written in Swift, with SwiftUI, AppKit and Metal.</p>
+      <div class="pipe mono" aria-label="Pen report, decode, move pointer: one step on one thread">
+        <span>pen report</span><em>to</em><span>decode</span><em>to</em><span class="hot">pointer</span>
+      </div>
+    </article>
+
+    <!-- Modifier keys -->
+    <article class="tile s-keys" aria-labelledby="keys-h">
+      <h3 id="keys-h">⌘-click still means ⌘-click.</h3>
+      <p class="cap">Modifier keys are read from the keyboard itself, so ⌘-click, ⇧-click and ⌥-drag just work.</p>
+      <div class="keys" role="group" aria-label="Modifier keys">
+        <button class="key" type="button" aria-pressed="false" data-k="meta" aria-label="Command">⌘</button>
+        <button class="key" type="button" aria-pressed="false" data-k="shift" aria-label="Shift">⇧</button>
+        <button class="key" type="button" aria-pressed="false" data-k="alt" aria-label="Option">⌥</button>
+      </div>
+      <div class="keypad" id="keypad" tabindex="0" role="button" aria-live="polite"><span>Hold a key and click here.<br>No keyboard? Tap the keys.</span></div>
+    </article>
+
+    <!-- Pen buttons -->
+    <article class="tile s-pen" aria-labelledby="pen-h">
+      <h3 id="pen-h">Buttons do what you tell them.</h3>
+      <p class="cap">Both side buttons and the eraser are yours to map: left, right or middle click, back, forward, or nothing at all.</p>
+      <div class="pen-wrap">
+        <div class="pen">
+          <div class="pen-nib"></div><div class="pen-cone"></div>
+          <div class="pen-body">
+            <button class="pbtn lower" type="button" data-part="lower" aria-label="Press the lower button"></button>
+            <button class="pbtn upper" type="button" data-part="upper" aria-label="Press the upper button"></button>
+          </div>
+          <button class="peraser" type="button" data-part="eraser" aria-label="Press with the eraser"></button>
+        </div>
+      </div>
+      <div class="pen-labels">
+        <label>Lower button<select data-for="lower"></select></label>
+        <label>Upper button<select data-for="upper"></select></label>
+        <label>Eraser<select data-for="eraser"></select></label>
+      </div>
+      <div class="pen-out" id="penOut" aria-live="polite"><span>Click a button on the pen.</span></div>
+    </article>
+
+    <!-- Left-handed -->
+    <article class="tile s-left" aria-labelledby="left-h">
+      <h3 id="left-h">Left-handed? Turn it around.</h3>
+      <p class="cap">Left-handed mode turns the tablet around, keys on the other side, and up is still up.</p>
+      <button class="lefty" id="lefty" type="button" aria-label="Turn the tablet around">
+        <svg viewBox="0 0 224 124" aria-hidden="true">
+          <rect class="body" x="2" y="2" width="220" height="120" rx="12"/>
+          <rect class="surf" x="44" y="12" width="168" height="100" rx="5"/>
+          <rect class="k" x="14" y="16" width="20" height="13" rx="3"/>
+          <rect class="k" x="14" y="33" width="20" height="13" rx="3"/>
+          <circle class="k" cx="24" cy="62" r="10"/>
+          <rect class="k" x="14" y="78" width="20" height="13" rx="3"/>
+          <rect class="k" x="14" y="95" width="20" height="13" rx="3"/>
+          <g class="arrow"><path d="M128 76V48m-11 11l11-11 11 11"/></g>
+        </svg>
+      </button>
+      <button class="switch" id="leftSw" role="switch" aria-checked="false" type="button" style="margin-top:auto"><span class="trk" aria-hidden="true"></span>Left-handed</button>
+    </article>
+
+    <!-- Open source -->
+    <article class="tile s-oss" aria-labelledby="oss-h">
+      <h3 id="oss-h">Open source. Read every line.</h3>
+      <p class="code mono" aria-hidden="true">git clone github.com/kemuri/<b>pen-driver</b></p>
+      <p class="cap" style="margin-top:0">The whole driver is on GitHub, in Swift. Releases are signed with a Developer ID and notarized by Apple.</p>
+      <a class="btn btn-ghost" href="https://github.com/kemuri/pen-driver">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        Read the source on GitHub
+      </a>
+    </article>
+
+    <!-- Minis -->
+    <article class="tile s-mini">
+      <h3>Coming from OpenTabletDriver?</h3>
+      <p class="cap">wdrive imports your existing settings on first run.</p>
+    </article>
+    <article class="tile s-mini">
+      <h3>Lives in the menu bar.</h3>
+      <p class="cap">One small settings window. You can hide the icon, too.</p>
+    </article>
+    <article class="tile s-mini">
+      <h3>Displays, arranged for the tablet.</h3>
+      <p class="cap">Lay them out for the pen without touching the macOS arrangement.</p>
+    </article>
+    <article class="tile s-mini">
+      <h3>Day and night.</h3>
+      <p class="cap">Light and dark, like the app.</p>
+      <button class="switch" id="miniTheme" role="switch" aria-checked="false" type="button"><span class="trk" aria-hidden="true"></span>Day</button>
+    </article>
+
+  </main>
+
+  <section class="end" aria-labelledby="end-h">
+    <div>
+      <h2 id="end-h">Now try it with a real pen.</h2>
+      <p>Download wdrive, plug in your tablet, and everything above works on your own Mac, in the menu bar, out of the way.</p>
+    </div>
+    <div>
+      <div class="ctas">
+        <a class="btn btn-main" href="https://github.com/kemuri/pen-driver/releases/latest">
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3v10m0 0l-4-4m4 4l4-4M4 16h12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Download for Mac
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/kemuri/pen-driver">Source on GitHub</a>
+      </div>
+      <p class="req">macOS 15 or later. Apple silicon and Intel. Free.</p>
+    </div>
+  </section>
+
+  <footer>
+    <p>wdrive is developed and tested on a Wacom Intuos Pro M. XP-Pen support follows the standard but hasn't been tested on hardware yet. The toys on this page are simulations of what the app does.</p>
+    <p><a href="https://github.com/kemuri/pen-driver">github.com/kemuri/pen-driver</a></p>
+  </footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var root = document.documentElement;
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var C = {};
+
+  function parseHex(h) {
+    h = h.trim().replace('#', '');
+    if (h.length === 3) h = h.split('').map(function (c) { return c + c; }).join('');
+    var n = parseInt(h, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  function readColors() {
+    var cs = getComputedStyle(root);
+    C.ink = parseHex(cs.getPropertyValue('--ink'));
+    C.accent = parseHex(cs.getPropertyValue('--accent'));
+    C.paper = parseHex(cs.getPropertyValue('--paper'));
+    C.well = parseHex(cs.getPropertyValue('--well'));
+    C.tile = parseHex(cs.getPropertyValue('--tile'));
+    C.tile2 = parseHex(cs.getPropertyValue('--tile2'));
+    C.light = root.getAttribute('data-theme') === 'light';
+  }
+  function rgba(c, a) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; }
+  function mix(a, b, t) { return [Math.round(a[0] + (b[0] - a[0]) * t), Math.round(a[1] + (b[1] - a[1]) * t), Math.round(a[2] + (b[2] - a[2]) * t)]; }
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+
+  /* ---------------- theme ---------------- */
+  var toys = [];
+  var themeBtn = document.getElementById('themeBtn');
+  var themeLabel = document.getElementById('themeLabel');
+  var miniTheme = document.getElementById('miniTheme');
+  function applyTheme(t, save) {
+    root.setAttribute('data-theme', t);
+    var light = t === 'light';
+    themeLabel.textContent = light ? 'Night' : 'Day';
+    themeBtn.setAttribute('aria-label', light ? 'Switch to night appearance' : 'Switch to day appearance');
+    miniTheme.setAttribute('aria-checked', String(light));
+    if (save) { try { localStorage.setItem('wdrive-theme', t); } catch (e) {} }
+    readColors();
+    toys.forEach(function (toy) { toy.kick(); });
+  }
+  function toggleTheme() { applyTheme(root.getAttribute('data-theme') === 'light' ? 'dark' : 'light', true); }
+  themeBtn.addEventListener('click', toggleTheme);
+  miniTheme.addEventListener('click', toggleTheme);
+  readColors();
+  applyTheme(root.getAttribute('data-theme') || 'dark', false);
+
+  /* ---------------- dot grid ---------------- */
+  // bumps: [{x, y, r, a}] in css px. Draws a grid inside the rect.
+  function dots(ctx, x0, y0, w, h, bumps, o) {
+    o = o || {};
+    var s = o.spacing || 7;
+    var cols = Math.floor((w - 2) / s) + 1, rows = Math.floor((h - 2) / s) + 1;
+    var ox = x0 + (w - (cols - 1) * s) / 2, oy = y0 + (h - (rows - 1) * s) / 2;
+    var minorA = C.light ? .22 : .17, majorA = C.light ? .42 : .38;
+    var lift = o.lift == null ? 5 : o.lift;
+    var hot = [];
+    ctx.fillStyle = rgba(C.ink, minorA);
+    var nb = bumps.length;
+    for (var j = 0; j < rows; j++) {
+      var y = oy + j * s;
+      for (var i = 0; i < cols; i++) {
+        var x = ox + i * s;
+        var f = 0;
+        for (var b = 0; b < nb; b++) {
+          var B = bumps[b];
+          var dx = x - B.x, dy = y - B.y, rr = B.r * 3;
+          if (dx > rr || dx < -rr || dy > rr || dy < -rr) continue;
+          f += B.a * Math.exp(-(dx * dx + dy * dy) / (2 * B.r * B.r));
+        }
+        var major = (i % 5 === 0) && (j % 5 === 0);
+        if (f > .03 || major) hot.push(x, y, f, major ? 1 : 0);
+        else ctx.fillRect(x - .65, y - .65, 1.3, 1.3);
+      }
+    }
+    for (var k = 0; k < hot.length; k += 4) {
+      var hx = hot[k], hy = hot[k + 1], hf = Math.min(hot[k + 2], 1.6), mj = hot[k + 3];
+      var r = (mj ? 1.25 : .66) * (1 + hf * 1.5);
+      var a = Math.min(1, (mj ? majorA : minorA) + hf * .62);
+      var t = Math.min(1, hf * .9);
+      ctx.fillStyle = rgba(t > .02 ? mix(C.ink, C.accent, t) : C.ink, a);
+      ctx.beginPath();
+      ctx.arc(hx, hy - hf * lift, r, 0, 6.2832);
+      ctx.fill();
+    }
+  }
+
+  /* ---------------- toy scaffolding ---------------- */
+  function makeToy(canvas, render, active) {
+    var t = { canvas: canvas, ctx: canvas.getContext('2d'), w: 0, h: 0, visible: true, raf: 0 };
+    t.kick = function () { if (!t.raf && t.visible && t.w) t.raf = requestAnimationFrame(t.frame); };
+    t.frame = function (now) {
+      t.raf = 0;
+      t.ctx.clearRect(0, 0, t.w, t.h);
+      render(t.ctx, t.w, t.h, now);
+      if (active(now)) t.kick();
+    };
+    t.resize = function () {
+      var r = canvas.getBoundingClientRect();
+      var d = Math.min(2, window.devicePixelRatio || 1);
+      t.w = r.width; t.h = r.height;
+      canvas.width = Math.max(1, Math.round(r.width * d));
+      canvas.height = Math.max(1, Math.round(r.height * d));
+      t.ctx.setTransform(d, 0, 0, d, 0, 0);
+      if (t.onresize) t.onresize();
+      if (t.raf) { cancelAnimationFrame(t.raf); t.raf = 0; }
+      t.kick();
+    };
+    t.pos = function (e) {
+      var r = canvas.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    };
+    new ResizeObserver(t.resize).observe(canvas);
+    new IntersectionObserver(function (es) {
+      t.visible = es[0].isIntersecting;
+      if (t.visible) t.kick(); else if (t.raf) { cancelAnimationFrame(t.raf); t.raf = 0; }
+    }).observe(canvas);
+    canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    toys.push(t);
+    return t;
+  }
+  function hoverBump(p) { return p ? { x: p.x, y: p.y, r: 15, a: .55 } : null; }
+
+  /* =====================================================
+     1. Tap stability
+     ===================================================== */
+  (function () {
+    var canvas = document.getElementById('tapCanvas');
+    var sw = document.getElementById('guardSw');
+    var range = document.getElementById('guardMm');
+    var out = document.getElementById('guardOut');
+    var nC = document.getElementById('nClicks'), nD = document.getElementById('nDrags');
+    var toast = document.getElementById('tapToast');
+    var PX_PER_MM = 12;   // how far your real pointer must move per simulated mm
+    var MAG = 70;         // slips are drawn 70x bigger
+    var guardOn = true, thr = .2;
+    var taps = [], cur = null, hover = null, clicks = 0, drags = 0;
+    var lastTap = null, toastTimer = 0;
+
+    function threshold() { return guardOn ? thr : 0; }
+    function setFill() { range.style.setProperty('--fill', (range.value / .6 * 100) + '%'); }
+    function syncUI() {
+      sw.setAttribute('aria-checked', String(guardOn));
+      range.disabled = !guardOn;
+      out.textContent = guardOn ? (+range.value).toFixed(2) + ' mm' : 'off';
+      setFill();
+    }
+    sw.addEventListener('click', function () { guardOn = !guardOn; syncUI(); toy.kick(); });
+    range.addEventListener('input', function () { thr = +range.value; syncUI(); toy.kick(); });
+    syncUI();
+
+    var examples = true;
+    function seedExamples() {
+      if (!examples || !toy || !toy.w) return;
+      var w = toy.w, h = toy.h, T = -1e9;
+      function ex(x, y, drag, max, ang) {
+        var tr = [];
+        for (var k = 0; k <= 8; k++) { var e = k / 8; tr.push([Math.cos(ang) * max * e, Math.sin(ang) * max * e + Math.sin(e * 5) * .02]); }
+        return { x: x, y: y, trail: tr, drag: drag, max: max, thr: drag ? 0 : .2, born: T };
+      }
+      taps = [ex(w * .22, h * .36, false, .12, .6), ex(w * .5, h * .6, true, .34, -.4), ex(w * .78, h * .36, false, .17, 2.2)];
+    }
+    function begin(p, id) {
+      if (examples) { examples = false; taps = []; }
+      // a pen that slips a little at touchdown, by a random amount (mm)
+      var A = .02 + Math.pow(Math.random(), 3) * .38;
+      var th = Math.random() * Math.PI * 2, path = [];
+      for (var k = 0; k <= 10; k++) {
+        var s = k / 10, e = 1 - (1 - s) * (1 - s), wob = Math.sin(s * 7 + th) * .025 * s;
+        path.push([Math.cos(th) * A * e - Math.sin(th) * wob, Math.sin(th) * A * e + Math.cos(th) * wob]);
+      }
+      cur = { x: p.x, y: p.y, path: path, k: 0, t0: performance.now(), real: [0, 0], moved: false, trail: [[0, 0]], max: 0, thr: threshold(), id: id };
+      toy.kick();
+    }
+    function offset() {
+      var s = cur.path[Math.min(cur.k, cur.path.length - 1)];
+      return [s[0] + cur.real[0], s[1] + cur.real[1]];
+    }
+    function evalCur() {
+      var o = offset(), d = Math.hypot(o[0], o[1]);
+      var last = cur.trail[cur.trail.length - 1];
+      if (Math.hypot(o[0] - last[0], o[1] - last[1]) > .004) cur.trail.push(o);
+      if (d > cur.max) cur.max = d;
+      if (!cur.moved && d > cur.thr + 1e-6) cur.moved = true;
+    }
+    function end() {
+      if (!cur) return;
+      cur.k = cur.path.length - 1; evalCur();
+      var now = performance.now();
+      var tap = { x: cur.x, y: cur.y, trail: cur.trail, drag: cur.moved, max: cur.max, thr: cur.thr, born: now };
+      taps.push(tap); if (taps.length > 9) taps.shift();
+      if (tap.drag) drags++; else clicks++;
+      nC.textContent = clicks; nD.textContent = drags;
+      if (lastTap && now - lastTap.born < 520 && Math.hypot(tap.x - lastTap.x, tap.y - lastTap.y) < 46) {
+        if (!tap.drag && !lastTap.drag) say('Double-click landed', false);
+        else say('Double-click missed: one tap was a drag', true);
+        lastTap = null;
+      } else lastTap = tap;
+      cur = null; toy.kick();
+    }
+    function say(msg, miss) {
+      toast.textContent = msg; toast.className = 'toast show' + (miss ? ' miss' : '');
+      clearTimeout(toastTimer); toastTimer = setTimeout(function () { toast.className = 'toast' + (miss ? ' miss' : ''); }, 1500);
+    }
+
+    canvas.addEventListener('pointerdown', function (e) {
+      if (e.button > 0) return;
+      e.preventDefault();
+      canvas.setPointerCapture(e.pointerId);
+      begin(toy.pos(e), e.pointerId);
+    });
+    canvas.addEventListener('pointermove', function (e) {
+      var p = toy.pos(e);
+      if (e.pointerType === 'mouse') hover = p;
+      if (cur && cur.id === e.pointerId) {
+        cur.real = [(p.x - cur.x) / PX_PER_MM, (p.y - cur.y) / PX_PER_MM];
+        evalCur();
+      }
+      toy.kick();
+    });
+    canvas.addEventListener('pointerup', function (e) { if (cur && cur.id === e.pointerId) end(); });
+    canvas.addEventListener('pointercancel', function () { cur = null; toy.kick(); });
+    canvas.addEventListener('pointerleave', function () { hover = null; toy.kick(); });
+    canvas.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        var base = lastTap && performance.now() - lastTap.born < 520 ? lastTap : { x: toy.w * (.25 + Math.random() * .5), y: toy.h * (.3 + Math.random() * .4) };
+        begin({ x: base.x, y: base.y }, 'key');
+        cur.k = cur.path.length - 1; evalCur(); end();
+      }
+    });
+
+    function drawTap(ctx, t, alpha, live) {
+      var col = rgba(C.ink, alpha);
+      // guard ring
+      if (t.thr > 0) {
+        ctx.setLineDash([3, 4]);
+        ctx.strokeStyle = rgba(C.ink, .45 * alpha);
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(t.x, t.y, t.thr * MAG, 0, 6.2832); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      var pts = t.trail.map(function (o) {
+        var dx = o[0] * MAG, dy = o[1] * MAG, m = Math.hypot(dx, dy);
+        if (m > 150) { dx *= 150 / m; dy *= 150 / m; }
+        return [t.x + dx, t.y + dy];
+      });
+      var drag = live ? t.moved : t.drag;
+      if (drag) {
+        ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+        for (var i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+        ctx.stroke();
+        var e = pts[pts.length - 1];
+        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(e[0], e[1], 3.4, 0, 6.2832); ctx.fill();
+        ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(t.x, t.y, 4, 0, 6.2832); ctx.stroke();
+      } else {
+        // the pen slipped (faint) but the pointer held still (solid yellow)
+        if (pts.length > 1) {
+          ctx.strokeStyle = rgba(C.ink, .28 * alpha); ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+          for (var q = 1; q < pts.length; q++) ctx.lineTo(pts[q][0], pts[q][1]);
+          ctx.stroke();
+        }
+        ctx.fillStyle = rgba(C.accent, alpha);
+        ctx.beginPath(); ctx.arc(t.x, t.y, 6, 0, 6.2832); ctx.fill();
+      }
+      if (!live) {
+        ctx.font = '600 11.5px ui-monospace, "SF Mono", Menlo, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = rgba(C.ink, .85 * alpha);
+        var label = drag ? 'drag ' + t.max.toFixed(2) + ' mm' : 'click';
+        var ly = t.y + Math.max(t.thr * MAG, 12) + 16;
+        if (ly > toy.h - 8) ly = t.y - Math.max(t.thr * MAG, 12) - 9;
+        ctx.fillText(label, t.x, ly);
+      }
+    }
+
+    var toy = makeToy(canvas, function (ctx, w, h, now) {
+      if (cur) {
+        var k = Math.min(cur.path.length - 1, Math.floor((now - cur.t0) / 9));
+        if (k !== cur.k) { cur.k = k; evalCur(); }
+      }
+      var bumps = [];
+      var hb = hoverBump(hover); if (hb && !cur) bumps.push(hb);
+      taps.forEach(function (t) {
+        var age = (now - t.born) / 900;
+        if (age < 1 && !reduce.matches) bumps.push({ x: t.x, y: t.y, r: 16, a: .9 * (1 - age) });
+      });
+      if (cur) bumps.push({ x: cur.x, y: cur.y, r: 18, a: .9 });
+      dots(ctx, 0, 0, w, h, bumps);
+      if (examples && !cur) {
+        ctx.font = '500 13px -apple-system, BlinkMacSystemFont, system-ui, sans-serif';
+        ctx.textAlign = 'left'; ctx.fillStyle = rgba(C.ink, .5);
+        ctx.fillText(w < 420 ? 'Examples. Now tap in here.' : 'Three examples, the middle one with the guard off. Your turn: tap in here.', 16, h - 16);
+      }
+      taps.forEach(function (t, i) {
+        var a = .25 + .75 * ((i + 1) / taps.length);
+        drawTap(ctx, t, a, false);
+      });
+      if (cur) drawTap(ctx, cur, 1, true);
+    }, function (now) {
+      if (cur) return true;
+      if (examples) return false;
+      var last = taps[taps.length - 1];
+      return !!(last && now - last.born < 900 && !reduce.matches);
+    });
+    toy.onresize = seedExamples;
+  })();
+
+  /* =====================================================
+     2. Pressure
+     ===================================================== */
+  (function () {
+    var canvas = document.getElementById('pressCanvas');
+    var fill = document.getElementById('barFill'), bar = document.getElementById('bar'), tipM = document.getElementById('barTip');
+    var read = document.getElementById('pressRead'), lamp = document.getElementById('lamp');
+    var tipIn = document.getElementById('tipFeel'), tipOut = document.getElementById('tipOut');
+    var modeBtns = document.querySelectorAll('[data-mode]');
+    var mode = 'tablet', tip = .1;
+    var press = null, hills = [], hover = null, lastShown = -1;
+
+    function syncTip() {
+      tip = tipIn.value / 100; tipOut.textContent = tipIn.value + '%';
+      tipIn.style.setProperty('--fill', (tipIn.value / 60 * 100) + '%');
+      tipM.style.left = (tip * 100) + '%';
+      lastShown = -1; updateMeter(press ? press.p : 0);
+    }
+    tipIn.addEventListener('input', syncTip);
+    modeBtns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        mode = b.dataset.mode;
+        modeBtns.forEach(function (o) { o.setAttribute('aria-pressed', String(o === b)); });
+        lastShown = -1; updateMeter(press ? press.p : 0);
+      });
+    });
+
+    function updateMeter(p) {
+      var key = Math.round(p * 1000);
+      if (key === lastShown) return; lastShown = key;
+      var clicking = p > 0 && p >= Math.max(tip, .001);
+      fill.style.width = (p * 100) + '%';
+      bar.classList.toggle('clicking', clicking);
+      lamp.classList.toggle('on', clicking);
+      if (mode === 'tablet') read.innerHTML = '<b>' + Math.round(p * 8192) + '</b> of 8192';
+      else read.innerHTML = clicking ? '<b>click</b>, no pressure' : 'apps see a mouse';
+    }
+
+    var touched = false;
+    function start(p, pen, pr) {
+      touched = true;
+      press = { x: p.x, y: p.y, p: 0, t0: performance.now(), pen: pen, real: pr };
+      toy.kick();
+    }
+    function stop() {
+      if (!press) return;
+      if (!reduce.matches) hills.push({ x: press.x, y: press.y, p: press.p, rel: performance.now() });
+      press = null; updateMeter(0); toy.kick();
+    }
+    canvas.addEventListener('pointerdown', function (e) {
+      if (e.button > 0) return;
+      e.preventDefault(); canvas.setPointerCapture(e.pointerId);
+      var pen = e.pointerType === 'pen' && e.pressure > 0 && e.pressure !== .5;
+      start(toy.pos(e), pen, e.pressure);
+    });
+    canvas.addEventListener('pointermove', function (e) {
+      var p = toy.pos(e);
+      if (e.pointerType === 'mouse') hover = p;
+      if (press) {
+        press.x = p.x; press.y = p.y;
+        if (e.pointerType === 'pen' && e.pressure > 0 && e.pressure !== .5) { press.pen = true; press.real = e.pressure; }
+      }
+      toy.kick();
+    });
+    canvas.addEventListener('pointerup', stop);
+    canvas.addEventListener('pointercancel', stop);
+    canvas.addEventListener('pointerleave', function () { hover = null; toy.kick(); });
+    canvas.addEventListener('keydown', function (e) {
+      if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!press && !e.repeat) start({ x: toy.w / 2, y: toy.h / 2 }, false, 0); }
+    });
+    canvas.addEventListener('keyup', function (e) { if (e.key === ' ' || e.key === 'Enter') stop(); });
+    canvas.addEventListener('blur', stop);
+
+    var toy = makeToy(canvas, function (ctx, w, h, now) {
+      var bumps = [];
+      if (press) {
+        press.p = press.pen ? press.real : 1 - Math.exp(-(now - press.t0) / 750);
+        if (reduce.matches && !press.pen) press.p = Math.min(1, (now - press.t0) / 1400);
+        var p = press.p;
+        bumps.push({ x: press.x, y: press.y, r: 14 + 34 * p, a: .55 + 1.05 * p });
+        updateMeter(p);
+      } else {
+        var hb = hoverBump(hover); if (hb) bumps.push(hb);
+        else if (!touched) bumps.push({ x: w * .5, y: h * .52, r: 30, a: .9 });
+      }
+      hills = hills.filter(function (H) {
+        var k = 1 - (now - H.rel) / 1900;
+        if (k <= 0) return false;
+        var e = k * k * (3 - 2 * k);
+        bumps.push({ x: H.x, y: H.y, r: (14 + 34 * H.p) * (1 + (1 - k) * .25), a: (.55 + 1.05 * H.p) * e });
+        return true;
+      });
+      dots(ctx, 0, 0, w, h, bumps, { lift: 7 });
+      if (press) {
+        ctx.fillStyle = rgba(C.accent, 1);
+        ctx.beginPath(); ctx.arc(press.x, press.y - (0.55 + 1.05 * press.p) * 7, 4, 0, 6.2832); ctx.fill();
+      }
+    }, function (now) {
+      return !!press || hills.length > 0;
+    });
+    syncTip();
+  })();
+
+  /* =====================================================
+     3. Mapping
+     ===================================================== */
+  (function () {
+    var canvas = document.getElementById('mapCanvas');
+    var keepSw = document.getElementById('keepSw'), fillBtn = document.getElementById('fillBtn');
+    var mapBtns = document.querySelectorAll('[data-map]');
+    var chipTxt = document.getElementById('roundTxt'), chipIcon = document.getElementById('roundIcon');
+    var TW = 224, TH = 148;   // Intuos Pro M surface, mm
+    var D = [
+      { name: 'Main', x: 0, y: 160, w: 1512, h: 982 },
+      { name: 'Second', x: 1512, y: 0, w: 2048, h: 1152 }
+    ];
+    var ALL = { x: 0, y: 0, w: 3560, h: 1152 };
+    var mode = 'all', keep = true;
+    var area = { x: 0, y: 0, w: TW, h: TH };
+    var pen = { x: TW * .55, y: TH * .5 };
+    var drag = null, L = null, hoverHit = null;
+
+    function target() { return mode === 'all' ? ALL : D[0]; }
+    function fitAspect() {
+      var T = target(), a = T.w / T.h, w = TW, h = TW / a;
+      if (h > TH) { h = TH; w = TH * a; }
+      area = { x: (TW - w) / 2, y: (TH - h) / 2, w: w, h: h };
+    }
+    fitAspect();
+
+    function updateChip() {
+      var T = target();
+      var sx = T.w / area.w, sy = T.h / area.h, r = Math.max(sx, sy) / Math.min(sx, sy);
+      if (r < 1.015) { chipTxt.textContent = 'round'; chipIcon.style.transform = ''; }
+      else {
+        chipTxt.textContent = 'stretched ' + r.toFixed(2) + '×';
+        chipIcon.style.transform = sx > sy ? 'scaleX(' + Math.min(r, 2.4) + ') scaleY(.8)' : 'scaleY(' + Math.min(r, 2.4) + ') scaleX(.8)';
+      }
+    }
+
+    keepSw.addEventListener('click', function () {
+      keep = !keep; keepSw.setAttribute('aria-checked', String(keep));
+      if (keep) fitAspect();
+      updateChip(); toy.kick();
+    });
+    fillBtn.addEventListener('click', function () {
+      keep = false; keepSw.setAttribute('aria-checked', 'false');
+      area = { x: 0, y: 0, w: TW, h: TH };
+      updateChip(); toy.kick();
+    });
+    mapBtns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        mode = b.dataset.map;
+        mapBtns.forEach(function (o) { o.setAttribute('aria-pressed', String(o === b)); });
+        if (keep) fitAspect();
+        updateChip(); toy.kick();
+      });
+    });
+
+    function layout(w, h) {
+      var wide = w > 560, tb, db;
+      if (wide) {
+        tb = { x: 18, y: 30, w: w * .38, h: h - 64 };
+        var gx = tb.x + tb.w + Math.max(36, w * .06);
+        db = { x: gx, y: 30, w: w - gx - 18, h: h - 64 };
+      } else {
+        tb = { x: 16, y: 30, w: w - 32, h: (h - 90) * .55 };
+        db = { x: 16, y: tb.y + tb.h + 46, w: w - 32, h: h - tb.h - 30 - 46 - 34 };
+      }
+      var ts = Math.min(tb.w / TW, tb.h / TH);
+      var tx = tb.x + (tb.w - TW * ts) / 2, ty = tb.y + (tb.h - TH * ts) / 2;
+      var ds = Math.min(db.w / ALL.w, db.h / ALL.h);
+      var dx = db.x + (db.w - ALL.w * ds) / 2, dy = db.y + (db.h - ALL.h * ds) / 2;
+      return { ts: ts, tx: tx, ty: ty, ds: ds, dx: dx, dy: dy, wide: wide };
+    }
+    function toMM(p) { return { x: (p.x - L.tx) / L.ts, y: (p.y - L.ty) / L.ts }; }
+    function areaPx() { return { x: L.tx + area.x * L.ts, y: L.ty + area.y * L.ts, w: area.w * L.ts, h: area.h * L.ts }; }
+    function hit(p) {
+      var A = areaPx(), R = 14;
+      var cs = [['nw', A.x, A.y], ['ne', A.x + A.w, A.y], ['sw', A.x, A.y + A.h], ['se', A.x + A.w, A.y + A.h]];
+      for (var i = 0; i < 4; i++) if (Math.hypot(p.x - cs[i][1], p.y - cs[i][2]) < R) return cs[i][0];
+      if (!keep) {
+        var E = 7;
+        if (p.y > A.y && p.y < A.y + A.h) {
+          if (Math.abs(p.x - A.x) < E) return 'w';
+          if (Math.abs(p.x - A.x - A.w) < E) return 'e';
+        }
+        if (p.x > A.x && p.x < A.x + A.w) {
+          if (Math.abs(p.y - A.y) < E) return 'n';
+          if (Math.abs(p.y - A.y - A.h) < E) return 's';
+        }
+      }
+      if (p.x >= A.x && p.x <= A.x + A.w && p.y >= A.y && p.y <= A.y + A.h) return 'move';
+      if (p.x >= L.tx && p.x <= L.tx + TW * L.ts && p.y >= L.ty && p.y <= L.ty + TH * L.ts) return 'pen';
+      return null;
+    }
+    var cursors = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize', move: 'grab', pen: 'crosshair' };
+
+    function setPen(m) { pen = { x: clamp(m.x, 0, TW), y: clamp(m.y, 0, TH) }; }
+
+    canvas.addEventListener('pointerdown', function (e) {
+      if (e.button > 0) return;
+      e.preventDefault();
+      var p = toy.pos(e), hgt = hit(p);
+      if (!hgt) return;
+      canvas.setPointerCapture(e.pointerId);
+      var m = toMM(p);
+      setPen(m);
+      if (hgt !== 'pen') {
+        drag = { kind: hgt, m0: m, a0: { x: area.x, y: area.y, w: area.w, h: area.h } };
+        if (hgt === 'move') canvas.style.cursor = 'grabbing';
+      }
+      toy.kick();
+    });
+    canvas.addEventListener('pointermove', function (e) {
+      var p = toy.pos(e), m = toMM(p);
+      if (drag) { doDrag(m); setPen(m); }
+      else {
+        var hh = hit(p);
+        if (hh) setPen(m);
+        if (hh !== hoverHit) { hoverHit = hh; canvas.style.cursor = cursors[hh] || 'default'; }
+      }
+      toy.kick();
+    });
+    function endDrag() { if (drag) { drag = null; canvas.style.cursor = cursors[hoverHit] || 'default'; } }
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+
+    function doDrag(m) {
+      var a0 = drag.a0, k = drag.kind, MIN = 24;
+      if (k === 'move') {
+        area.x = clamp(a0.x + m.x - drag.m0.x, 0, TW - a0.w);
+        area.y = clamp(a0.y + m.y - drag.m0.y, 0, TH - a0.h);
+      } else if (k.length === 2) {
+        var fx = k[1] === 'e' ? a0.x : a0.x + a0.w, fy = k[0] === 's' ? a0.y : a0.y + a0.h;
+        var dirx = k[1] === 'e' ? 1 : -1, diry = k[0] === 's' ? 1 : -1;
+        var maxW = dirx > 0 ? TW - fx : fx, maxH = diry > 0 ? TH - fy : fy;
+        var w = clamp((m.x - fx) * dirx, MIN, maxW), h = clamp((m.y - fy) * diry, MIN, maxH);
+        if (keep) {
+          var T = target(), asp = T.w / T.h;
+          w = Math.max(w, h * asp); h = w / asp;
+          if (w > maxW) { w = maxW; h = w / asp; }
+          if (h > maxH) { h = maxH; w = h * asp; }
+          if (w < MIN) { w = MIN; h = w / asp; }
+        }
+        area.w = w; area.h = h;
+        area.x = dirx > 0 ? fx : fx - w;
+        area.y = diry > 0 ? fy : fy - h;
+      } else {
+        if (k === 'e') area.w = clamp(m.x - a0.x, MIN, TW - a0.x);
+        if (k === 'w') { var r = a0.x + a0.w; area.x = clamp(m.x, 0, r - MIN); area.w = r - area.x; }
+        if (k === 's') area.h = clamp(m.y - a0.y, MIN, TH - a0.y);
+        if (k === 'n') { var b = a0.y + a0.h; area.y = clamp(m.y, 0, b - MIN); area.h = b - area.y; }
+      }
+      updateChip();
+    }
+
+    canvas.addEventListener('keydown', function (e) {
+      var step = 4, dx = 0, dy = 0;
+      if (e.key === 'ArrowLeft') dx = -step; else if (e.key === 'ArrowRight') dx = step;
+      else if (e.key === 'ArrowUp') dy = -step; else if (e.key === 'ArrowDown') dy = step; else return;
+      e.preventDefault();
+      if (e.shiftKey) {
+        var T = target(), asp = T.w / T.h;
+        var w = clamp(area.w + (dx || -dy), 24, TW - area.x), h = keep ? w / asp : clamp(area.h + (dy || -dx) * 0, 24, TH - area.y);
+        if (keep && area.y + h > TH) { h = TH - area.y; w = h * asp; }
+        if (!keep) h = area.h;
+        area.w = w; area.h = h;
+      } else {
+        area.x = clamp(area.x + dx, 0, TW - area.w); area.y = clamp(area.y + dy, 0, TH - area.h);
+      }
+      updateChip(); toy.kick();
+    });
+
+    function rrect(ctx, x, y, w, h, r) {
+      ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+    }
+    function mapPoint(m) {
+      var T = target();
+      var u = clamp((m.x - area.x) / area.w, 0, 1), v = clamp((m.y - area.y) / area.h, 0, 1);
+      var X = T.x + u * T.w, Y = T.y + v * T.h;
+      // land on a real display: clamp into whichever display spans this x
+      var d = X < D[1].x ? D[0] : D[1];
+      if (mode === 'main') d = D[0];
+      X = clamp(X, d.x, d.x + d.w - 1); Y = clamp(Y, d.y, d.y + d.h - 1);
+      return { x: L.dx + X * L.ds, y: L.dy + Y * L.ds };
+    }
+
+    var toy = makeToy(canvas, function (ctx, w, h) {
+      L = layout(w, h);
+      var T = target();
+      var A = areaPx();
+      var mono = '600 11px ui-monospace, "SF Mono", Menlo, monospace';
+      ctx.font = mono; ctx.textAlign = 'left';
+
+      // tablet
+      ctx.fillStyle = rgba(C.tile2, 1);
+      rrect(ctx, L.tx - 8, L.ty - 8, TW * L.ts + 16, TH * L.ts + 16, 14); ctx.fill();
+      ctx.fillStyle = rgba(C.tile, 1);
+      rrect(ctx, L.tx, L.ty, TW * L.ts, TH * L.ts, 6); ctx.fill();
+      ctx.fillStyle = rgba(C.ink, .5);
+      ctx.fillText('Tablet  ' + TW + ' × ' + TH + ' mm', L.tx - 6, L.ty - 16);
+
+      // displays
+      var tgtPx = { x: L.dx + T.x * L.ds, y: L.dy + T.y * L.ds, w: T.w * L.ds, h: T.h * L.ds };
+      var penPx = mapPoint(pen);
+      D.forEach(function (d) {
+        var x = L.dx + d.x * L.ds, y = L.dy + d.y * L.ds, ww = d.w * L.ds, hh = d.h * L.ds;
+        var on = mode === 'all' || d === D[0];
+        ctx.fillStyle = rgba(C.light ? C.tile2 : C.tile, on ? 1 : .5);
+        rrect(ctx, x + 2, y, ww - 4, hh, 7); ctx.fill();
+        ctx.save(); rrect(ctx, x + 2, y, ww - 4, hh, 7); ctx.clip();
+        ctx.globalAlpha = on ? 1 : .35;
+        dots(ctx, x + 4, y + 2, ww - 8, hh - 4, on ? [{ x: penPx.x, y: penPx.y, r: 11, a: .9 }] : [], { spacing: 6, lift: 3 });
+        ctx.restore();
+        ctx.fillStyle = rgba(C.ink, on ? .62 : .3);
+        ctx.fillText(d.name, x + 9, y + hh - 9);
+      });
+
+      // connector lines from area corners to target corners
+      ctx.strokeStyle = rgba(C.accent, .28); ctx.lineWidth = 1;
+      ctx.beginPath();
+      [[0, 0], [1, 0], [0, 1], [1, 1]].forEach(function (c) {
+        ctx.moveTo(A.x + c[0] * A.w, A.y + c[1] * A.h);
+        ctx.lineTo(tgtPx.x + c[0] * tgtPx.w, tgtPx.y + c[1] * tgtPx.h);
+      });
+      ctx.stroke();
+      ctx.strokeStyle = rgba(C.accent, .7); ctx.setLineDash([4, 3]);
+      ctx.strokeRect(tgtPx.x + .5, tgtPx.y + .5, tgtPx.w - 1, tgtPx.h - 1);
+      ctx.setLineDash([]);
+
+      // active area
+      ctx.fillStyle = rgba(C.accent, C.light ? .14 : .1);
+      ctx.fillRect(A.x, A.y, A.w, A.h);
+      ctx.save(); ctx.beginPath(); ctx.rect(A.x, A.y, A.w, A.h); ctx.clip();
+      dots(ctx, A.x, A.y, A.w, A.h, [], { spacing: 7 });
+      ctx.restore();
+      ctx.strokeStyle = rgba(C.accent, 1); ctx.lineWidth = 1.6;
+      ctx.strokeRect(A.x, A.y, A.w, A.h);
+      ctx.fillStyle = rgba(C.accent, 1);
+      [[A.x, A.y], [A.x + A.w, A.y], [A.x, A.y + A.h], [A.x + A.w, A.y + A.h]].forEach(function (c) {
+        ctx.fillRect(c[0] - 4.5, c[1] - 4.5, 9, 9);
+      });
+      ctx.fillStyle = rgba(C.ink, .55);
+      ctx.fillText('Area  ' + Math.round(area.w) + ' × ' + Math.round(area.h) + ' mm', L.tx - 6, L.ty + TH * L.ts + 26);
+
+      // the circle on the tablet, and what it becomes on screen
+      var r = .3 * Math.min(area.w, area.h);
+      var cx = A.x + A.w / 2, cy = A.y + A.h / 2;
+      ctx.strokeStyle = rgba(C.ink, .9); ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(cx, cy, r * L.ts, 0, 6.2832); ctx.stroke();
+      var rx = r * (T.w / area.w) * L.ds, ry = r * (T.h / area.h) * L.ds;
+      ctx.beginPath(); ctx.ellipse(tgtPx.x + tgtPx.w / 2, tgtPx.y + tgtPx.h / 2, rx, ry, 0, 0, 6.2832); ctx.stroke();
+
+      // pen on tablet and pointer on screen
+      var pp = { x: L.tx + pen.x * L.ts, y: L.ty + pen.y * L.ts };
+      ctx.strokeStyle = rgba(C.ink, .9); ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(pp.x, pp.y, 5, 0, 6.2832); ctx.stroke();
+      ctx.fillStyle = rgba(C.accent, 1);
+      ctx.beginPath(); ctx.arc(penPx.x, penPx.y, 4, 0, 6.2832); ctx.fill();
+    }, function () { return false; });
+    updateChip();
+  })();
+
+  /* =====================================================
+     4. Screen edges
+     ===================================================== */
+  (function () {
+    var canvas = document.getElementById('edgeCanvas');
+    var pen = null, seeded = true, dock = 1, corner = 0, lastT = 0, S = null;
+    var M = 34;
+
+    function screen(w, h) { return { x: M, y: M, w: w - 2 * M, h: h - 2 * M }; }
+    function cursorAt(p) {
+      return { x: clamp(p.x, S.x, S.x + S.w - 1), y: clamp(p.y, S.y, S.y + S.h - 1) };
+    }
+    function setPen(p) { pen = p; seeded = false; toy.kick(); }
+    canvas.addEventListener('pointermove', function (e) { if (e.pointerType === 'mouse' || e.buttons) setPen(toy.pos(e)); });
+    canvas.addEventListener('pointerdown', function (e) { e.preventDefault(); canvas.setPointerCapture(e.pointerId); setPen(toy.pos(e)); });
+    canvas.addEventListener('keydown', function (e) {
+      var d = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }[e.key];
+      if (!d) return; e.preventDefault();
+      var p = pen || { x: toy.w / 2, y: toy.h / 2 };
+      setPen({ x: clamp(p.x + d[0], 0, toy.w), y: clamp(p.y + d[1], 0, toy.h) });
+    });
+
+    function arrow(ctx, x, y) {
+      ctx.save(); ctx.translate(x, y);
+      ctx.beginPath();
+      ctx.moveTo(0, 0); ctx.lineTo(0, 17); ctx.lineTo(4.2, 13); ctx.lineTo(7.2, 19.5); ctx.lineTo(9.8, 18.3); ctx.lineTo(6.9, 12); ctx.lineTo(12.3, 12); ctx.closePath();
+      ctx.fillStyle = C.light ? '#111' : '#f4f1ec'; ctx.strokeStyle = C.light ? '#fff' : '#111'; ctx.lineWidth = 1.3; ctx.lineJoin = 'round';
+      ctx.fill(); ctx.stroke(); ctx.restore();
+    }
+    function rrect(ctx, x, y, w, h, r) {
+      ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+    }
+
+    var toy = makeToy(canvas, function (ctx, w, h, now) {
+      S = screen(w, h);
+      var dt = lastT ? Math.min(50, now - lastT) : 16; lastT = now;
+      if (seeded && !pen) pen = { x: S.x + S.w * .84, y: h - 9 };
+      var p = pen || { x: S.x + S.w * .5, y: S.y + S.h * .45 };
+      var c = cursorAt(p);
+      var atBottom = pen && c.y >= S.y + S.h - 1.5;
+      var atCorner = pen && c.x <= S.x + 1 && c.y <= S.y + 1;
+      var dockH = 40;
+      var dockWant = atBottom ? 1 : (dock > 0 && pen && c.y > S.y + S.h - dockH - 14 ? dock >= .99 ? 1 : 0 : 0);
+      if (atBottom) dockWant = 1;
+      var sp = reduce.matches ? 1 : dt / 140;
+      dock += clamp(dockWant - dock, -sp, sp);
+      corner += clamp((atCorner ? 1 : 0) - corner, -sp, sp);
+
+      // outside the area: the tablet beyond the screen
+      ctx.fillStyle = rgba(C.tile2, C.light ? .6 : .45); ctx.fillRect(0, 0, w, h);
+      ctx.save();
+      ctx.strokeStyle = rgba(C.ink, .07); ctx.lineWidth = 1;
+      for (var k = -h; k < w; k += 9) { ctx.beginPath(); ctx.moveTo(k, h); ctx.lineTo(k + h, 0); ctx.stroke(); }
+      ctx.restore();
+      ctx.font = '600 10.5px ui-monospace, "SF Mono", Menlo, monospace'; ctx.fillStyle = rgba(C.ink, .5); ctx.textAlign = 'center';
+      ctx.fillText('past the edge of the area', w / 2, h - 12);
+
+      // screen
+      ctx.fillStyle = rgba(C.well, 1); rrect(ctx, S.x, S.y, S.w, S.h, 8); ctx.fill();
+      ctx.save(); rrect(ctx, S.x, S.y, S.w, S.h, 8); ctx.clip();
+      dots(ctx, S.x, S.y + 12, S.w, S.h - 12, pen ? [{ x: c.x, y: c.y, r: 13, a: .7 }] : [], { lift: 3 });
+      // menu bar
+      ctx.fillStyle = rgba(C.ink, .08); ctx.fillRect(S.x, S.y, S.w, 12);
+      ctx.fillStyle = rgba(C.ink, .45);
+      ctx.fillRect(S.x + 10, S.y + 4, 8, 4); ctx.fillRect(S.x + 24, S.y + 4, 16, 4); ctx.fillRect(S.x + 46, S.y + 4, 12, 4);
+      ctx.fillRect(S.x + S.w - 30, S.y + 4, 20, 4);
+      // hot corner
+      if (corner > .01) {
+        ctx.fillStyle = rgba(C.accent, .35 * corner);
+        ctx.beginPath(); ctx.moveTo(S.x, S.y); ctx.arc(S.x, S.y, 46 * corner, 0, Math.PI / 2); ctx.closePath(); ctx.fill();
+        ctx.font = '600 12px -apple-system, BlinkMacSystemFont, system-ui, sans-serif'; ctx.textAlign = 'left';
+        ctx.fillStyle = rgba(C.ink, corner);
+        ctx.fillText('Hot corner', S.x + 50, S.y + 34);
+      }
+      // dock
+      if (dock > .01) {
+        var e = dock * dock * (3 - 2 * dock);
+        var n = 6, iw = Math.min(26, (S.w - 60) / n - 6), dw = n * (iw + 6) + 10, dx = S.x + (S.w - dw) / 2;
+        var dy = S.y + S.h - e * (iw + 16);
+        ctx.fillStyle = rgba(C.light ? [255, 255, 255] : C.tile2, .92);
+        rrect(ctx, dx, dy, dw, iw + 12, 10); ctx.fill();
+        ctx.strokeStyle = rgba(C.ink, .12); ctx.stroke();
+        for (var i = 0; i < n; i++) {
+          var ix = dx + 8 + i * (iw + 6);
+          var hov = Math.abs(c.x - (ix + iw / 2)) < (iw + 6) / 2;
+          var s = hov ? 1.18 : 1;
+          ctx.fillStyle = i === 2 ? rgba(C.accent, 1) : rgba(C.ink, .22 + (i % 2) * .12);
+          rrect(ctx, ix + iw / 2 - iw * s / 2, dy + 6 + iw - iw * s, iw * s, iw * s, 6); ctx.fill();
+        }
+      }
+      ctx.restore();
+      ctx.strokeStyle = rgba(C.ink, .25); ctx.lineWidth = 1; rrect(ctx, S.x + .5, S.y + .5, S.w - 1, S.h - 1, 8); ctx.stroke();
+
+      // pen beyond the edge: ghost ring and tether
+      if (pen && (p.x !== c.x || p.y !== c.y)) {
+        ctx.setLineDash([3, 3]); ctx.strokeStyle = rgba(C.ink, .55); ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(c.x, c.y); ctx.stroke(); ctx.setLineDash([]);
+        ctx.beginPath(); ctx.arc(p.x, p.y, 6, 0, 6.2832); ctx.stroke();
+      }
+      arrow(ctx, c.x, c.y);
+    }, function () {
+      if (!S) return false;
+      var c = cursorAt(pen || { x: 0, y: 0 });
+      var want = pen && c.y >= S.y + S.h - 1.5 ? 1 : 0;
+      var cw = pen && c.x <= S.x + 1 && c.y <= S.y + 1 ? 1 : 0;
+      var moving = Math.abs(dock - want) > .01 || Math.abs(corner - cw) > .01;
+      if (!moving) lastT = 0;
+      return moving;
+    });
+    canvas.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse') toy.kick(); });
+  })();
+
+  /* =====================================================
+     5. Bloat
+     ===================================================== */
+  (function () {
+    var say = document.getElementById('nopeSay');
+    var lines = {
+      'Electron': 'No Electron. It\'s Swift, with SwiftUI, AppKit and Metal.',
+      'Background services': 'No background services. Quit wdrive and it\'s gone.',
+      'A kernel extension': 'No kernel extension, so nothing to approve in System Settings for it.',
+      'An account': 'No account. There\'s nothing to sign in to.',
+      'Telemetry': 'No telemetry. It doesn\'t phone home.',
+      'Per-model tables': 'It reads each tablet\'s own HID report descriptor, so there\'s no list of models to keep up to date.'
+    };
+    document.querySelectorAll('#nope button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake');
+        say.textContent = 'Nope. ' + lines[b.textContent];
+      });
+    });
+  })();
+
+  /* =====================================================
+     6. Modifier keys
+     ===================================================== */
+  (function () {
+    var keys = {}, latched = { meta: false, shift: false, alt: false }, held = { meta: false, shift: false, alt: false };
+    document.querySelectorAll('.key').forEach(function (k) { keys[k.dataset.k] = k; });
+    var pad = document.getElementById('keypad');
+    var sym = { meta: '⌘', shift: '⇧', alt: '⌥' };
+    function on(k) { return latched[k] || held[k]; }
+    function paint() { Object.keys(keys).forEach(function (k) { keys[k].setAttribute('aria-pressed', String(on(k))); }); }
+    function fromEvent(e) { held.meta = e.metaKey; held.shift = e.shiftKey; held.alt = e.altKey; paint(); }
+    window.addEventListener('keydown', fromEvent);
+    window.addEventListener('keyup', fromEvent);
+    window.addEventListener('blur', function () { held = { meta: false, shift: false, alt: false }; paint(); });
+    Object.keys(keys).forEach(function (k) {
+      keys[k].addEventListener('click', function () { latched[k] = !latched[k]; paint(); });
+    });
+    var down = null;
+    pad.addEventListener('pointerdown', function (e) {
+      e.preventDefault(); pad.setPointerCapture(e.pointerId);
+      fromEvent(e); down = { x: e.clientX, y: e.clientY, moved: false };
+    });
+    pad.addEventListener('pointermove', function (e) {
+      if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) down.moved = true;
+    });
+    function result(moved) {
+      var mods = ['meta', 'shift', 'alt'].filter(on).map(function (k) { return sym[k]; }).join('');
+      var act = moved ? 'drag' : 'click';
+      pad.innerHTML = '<span><b class="mono">' + (mods ? mods + '-' : '') + act + '</b><br>' + (mods ? 'with the modifier, as it should be' : 'plain ' + act + '. Add a key and try again') + '</span>';
+    }
+    pad.addEventListener('pointerup', function (e) { if (!down) return; fromEvent(e); result(down.moved); down = null; });
+    pad.addEventListener('pointercancel', function () { down = null; });
+    pad.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); result(false); } });
+  })();
+
+  /* =====================================================
+     7. Pen buttons
+     ===================================================== */
+  (function () {
+    var actions = ['Nothing', 'Left click', 'Right click', 'Middle click', 'Back', 'Forward'];
+    var map = { lower: 'Middle click', upper: 'Right click', eraser: 'Left click' };
+    var names = { lower: 'Lower button', upper: 'Upper button', eraser: 'Eraser' };
+    var out = document.getElementById('penOut');
+    document.querySelectorAll('.pen-labels select').forEach(function (s) {
+      actions.forEach(function (a) { var o = document.createElement('option'); o.textContent = a; s.appendChild(o); });
+      s.value = map[s.dataset.for];
+      s.addEventListener('change', function () { map[s.dataset.for] = s.value; });
+    });
+    function show(part) {
+      var a = map[part], html;
+      if (a === 'Right click') {
+        var x = 20 + Math.random() * Math.max(10, out.clientWidth - 170);
+        html = '<div class="ctx" style="left:' + x + 'px;top:8px"><div>Copy</div><div>Paste</div><div>Look Up</div></div>';
+      } else if (a === 'Left click') {
+        html = '<span class="ring"></span><span class="said">Left click</span>';
+      } else if (a === 'Middle click') {
+        html = '<span class="said"><svg width="16" height="22" viewBox="0 0 16 22" aria-hidden="true"><rect x="1" y="1" width="14" height="20" rx="7" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="6.5" y="4" width="3" height="6" rx="1.5" fill="var(--accent)"/></svg>Middle click</span>';
+      } else if (a === 'Back') {
+        html = '<span class="said">‹ Back a page</span>';
+      } else if (a === 'Forward') {
+        html = '<span class="said">Forward a page ›</span>';
+      } else {
+        html = '<span class="said" style="color:var(--mute)">Nothing happens. As you asked.</span>';
+      }
+      out.innerHTML = html + '<span style="position:absolute;right:12px;bottom:8px;font-size:12px;color:var(--faint)">' + names[part] + '</span>';
+    }
+    document.querySelectorAll('[data-part]').forEach(function (b) {
+      b.addEventListener('pointerdown', function () { b.classList.add('down'); });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { b.addEventListener(ev, function () { b.classList.remove('down'); }); });
+      b.addEventListener('click', function () { show(b.dataset.part); if (!b.classList.contains('down')) { b.classList.add('down'); setTimeout(function () { b.classList.remove('down'); }, 140); } });
+    });
+  })();
+
+  /* =====================================================
+     8. Left-handed
+     ===================================================== */
+  (function () {
+    var t = document.getElementById('lefty'), sw = document.getElementById('leftSw'), on = false;
+    function flip() { on = !on; t.classList.toggle('flip', on); sw.setAttribute('aria-checked', String(on)); t.setAttribute('aria-label', on ? 'Turn the tablet back' : 'Turn the tablet around'); }
+    t.addEventListener('click', flip); sw.addEventListener('click', flip);
+  })();
+})();
+</script>
+</body>
+</html>

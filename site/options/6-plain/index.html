@@ -1,0 +1,1019 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wdrive: all the features, none of the bloat</title>
+<meta name="description" content="wdrive is a free, open source, native macOS driver for Wacom and XP-Pen pen tablets. All the features, none of the bloat.">
+<link rel="icon" href="../../assets/icon.png">
+<script>
+  (function () {
+    try {
+      var q = /[?&]theme=(light|dark)/.exec(location.search);
+      var t = q ? q[1] : localStorage.getItem('wdrive-theme');
+      if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+    document.documentElement.classList.add('js');
+  })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #0F0C07;
+    --ink: #DCD8D2;
+    --muted: rgba(220, 216, 210, .6);
+    --faint: rgba(220, 216, 210, .16);
+    --accent: #FFCD28;
+    --on-accent: #0F0C07;
+    --band: #FFCD28;
+    --band-ink: #0F0C07;
+    --band-muted: rgba(15, 12, 7, .62);
+    --display: "Archivo", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+    --text: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    --pad: clamp(20px, 4.4vw, 64px);
+    --max: 1480px;
+    color-scheme: dark;
+  }
+  [data-theme="light"] {
+    --paper: #F5F2EC;
+    --ink: #26221C;
+    --muted: rgba(38, 34, 28, .64);
+    --faint: rgba(38, 34, 28, .16);
+    --accent: #E39A00;
+    --on-accent: #26221C;
+    --band: #FFCD28;
+    --band-ink: #26221C;
+    --band-muted: rgba(38, 34, 28, .66);
+    color-scheme: light;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 400 18px/1.5 var(--text);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    overflow-x: hidden;
+  }
+  img { display: block; max-width: 100%; height: auto; }
+  a { color: inherit; }
+  p { margin: 0; }
+  h1, h2, h3 { margin: 0; font-weight: 800; }
+
+  :focus { outline: none; }
+  :focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 4px;
+    border-radius: 6px;
+  }
+  .band :focus-visible { outline-color: var(--band-ink); }
+
+  .skip {
+    position: absolute; left: 12px; top: -60px; z-index: 20;
+    background: var(--accent); color: var(--on-accent);
+    padding: 10px 14px; border-radius: 8px; text-decoration: none; font-weight: 600;
+  }
+  .skip:focus-visible { top: 12px; }
+
+  .wrap { max-width: var(--max); margin: 0 auto; padding: 0 var(--pad); }
+
+  /* Display type: Archivo, squeezed to its narrowest and set heavy. */
+  .display {
+    font-family: var(--display);
+    font-stretch: 62.5%;
+    font-weight: 800;
+    letter-spacing: -.012em;
+    line-height: .9;
+  }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+    min-height: 54px; padding: 0 26px;
+    border-radius: 14px;
+    font: 700 19px/1 var(--display); font-stretch: 80%;
+    letter-spacing: .005em;
+    text-decoration: none;
+    transition: transform .12s ease, background-color .2s ease;
+  }
+  .btn:active { transform: translateY(1px); }
+  .btn-primary { background: var(--accent); color: var(--on-accent); }
+  .btn-primary:hover { background: color-mix(in srgb, var(--accent) 86%, var(--ink)); }
+  .btn-quiet { color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--faint); }
+  .btn-quiet:hover { box-shadow: inset 0 0 0 1.5px var(--muted); }
+  .btn svg { width: 20px; height: 20px; flex: none; }
+
+  /* Top bar */
+  .bar {
+    position: absolute; inset: 0 0 auto 0; z-index: 5;
+    pointer-events: none;
+  }
+  .bar .wrap {
+    display: flex; align-items: center; gap: 14px;
+    height: 76px;
+  }
+  .bar a, .bar button { pointer-events: auto; }
+  .mark {
+    display: inline-flex; align-items: center; gap: 10px;
+    text-decoration: none;
+    font: 800 30px/1 var(--display); font-stretch: 62.5%;
+    letter-spacing: -.01em;
+    margin-right: auto;
+  }
+  .mark img { width: 34px; height: 34px; }
+  .bar-link {
+    font: 600 16px/1 var(--text); text-decoration: none; color: var(--muted);
+    padding: 10px 8px;
+  }
+  .bar-link:hover { color: var(--ink); }
+  .toggle {
+    width: 44px; height: 44px; border-radius: 12px; border: 0;
+    background: transparent; color: var(--ink); cursor: pointer;
+    display: inline-grid; place-items: center;
+    box-shadow: inset 0 0 0 1.5px var(--faint);
+  }
+  .toggle:hover { box-shadow: inset 0 0 0 1.5px var(--muted); }
+  .toggle svg { width: 20px; height: 20px; }
+  .bar .btn { min-height: 44px; padding: 0 18px; font-size: 17px; border-radius: 12px; }
+
+  /* Hero */
+  .hero {
+    position: relative;
+    min-height: clamp(680px, 100svh, 1040px);
+    display: flex; flex-direction: column; justify-content: flex-end;
+    padding: 110px 0 clamp(28px, 4vw, 52px);
+    overflow: hidden;
+    -webkit-user-select: none; user-select: none;
+  }
+  .hero .field {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    display: block; pointer-events: none;
+  }
+  .hero-inner { position: relative; z-index: 1; width: 100%; }
+  .hero h1 {
+    font-size: clamp(64px, 16.1vw, 258px);
+    line-height: .86;
+    margin: 0 0 clamp(28px, 3.6vw, 52px) -.03em;
+  }
+  .hero h1 .ln { display: block; }
+  .hero h1 br.m { display: none; }
+  html.dots-on .dotted { color: transparent; }
+  html.dots-on .dotted ::selection { color: var(--paper); background: var(--accent); }
+
+  .hero-foot {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 28px 48px; align-items: end;
+  }
+  .lede {
+    max-width: 34ch;
+    font-size: clamp(19px, 1.45vw, 22px); line-height: 1.42;
+    -webkit-user-select: text; user-select: text;
+  }
+  .lede strong { font-weight: 600; }
+  .ctas { display: flex; flex-wrap: wrap; gap: 12px; justify-content: flex-end; }
+  .req { margin-top: 14px; color: var(--muted); font-size: 15px; text-align: right; }
+  .hint {
+    position: absolute; z-index: 1;
+    right: var(--pad); top: 96px;
+    color: var(--muted); font-size: 15px; max-width: 22ch; text-align: right;
+    opacity: 0; transition: opacity .6s ease .9s;
+  }
+  html.dots-on .hint { opacity: 1; }
+
+  /* The yellow band */
+  .band {
+    background: var(--band); color: var(--band-ink);
+    padding: clamp(80px, 10vw, 150px) 0 clamp(70px, 9vw, 130px);
+    position: relative;
+  }
+  html.reveal .band { clip-path: circle(var(--r, 0px) at var(--cx, 50%) 0); }
+  .band h2 {
+    font-size: clamp(54px, 9.2vw, 156px);
+    max-width: 11ch;
+    margin-bottom: clamp(48px, 6vw, 96px);
+  }
+  .nots { list-style: none; margin: 0; padding: 0; }
+  .nots li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(220px, 25%);
+    gap: 18px 48px; align-items: end;
+    padding: clamp(26px, 3vw, 44px) 0;
+  }
+  .nots li + li { background: radial-gradient(circle, var(--band-ink) 1.15px, transparent 1.6px) 0 0 / 7px 7px repeat-x; }
+  .nots .say {
+    font-size: clamp(46px, 7.4vw, 124px);
+    line-height: .88;
+  }
+  .nots .say span { display: block; }
+  .nots .say .no { color: var(--band-muted); font-weight: 600; }
+  .nots .why {
+    font-size: 17px; line-height: 1.45; max-width: 32ch;
+    padding-bottom: .5em;
+  }
+
+  /* Screenshots */
+  .shots { padding: clamp(96px, 12vw, 180px) 0 clamp(60px, 8vw, 120px); }
+  .shots-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: clamp(24px, 3.4vw, 56px) clamp(24px, 5vw, 96px);
+    align-items: start;
+  }
+  .shots-head {
+    grid-column: 1 / -1;
+    display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between;
+    gap: 20px 40px; margin-bottom: clamp(20px, 4vw, 60px);
+  }
+  .shots h2 { font-size: clamp(54px, 8.4vw, 140px); }
+  .shots .sub { max-width: 26ch; color: var(--muted); font-size: 19px; padding-bottom: .4em; }
+  .shot:first-of-type { justify-self: end; }
+  .shot { margin: 0; width: min(392px, 27vw); }
+  .shot img {
+    width: 100%;
+    filter: drop-shadow(0 30px 60px rgba(0, 0, 0, .45));
+  }
+  [data-theme="light"] .shot img { filter: drop-shadow(0 24px 48px rgba(60, 40, 10, .2)); }
+  .shot.lower { margin-top: clamp(60px, 9vw, 150px); }
+  .shot figcaption { margin-top: 22px; color: var(--muted); font-size: 15px; max-width: 34ch; }
+  .shot figcaption b { color: var(--ink); font-weight: 600; }
+
+  /* Whole feature list */
+  .all { padding: clamp(60px, 8vw, 120px) 0 clamp(80px, 10vw, 150px); }
+  .all-head {
+    display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between;
+    gap: 20px 40px; margin-bottom: clamp(36px, 5vw, 72px);
+  }
+  .all h2 { font-size: clamp(54px, 8.4vw, 140px); max-width: 9ch; }
+  .all-head p { color: var(--muted); font-size: 19px; max-width: 26ch; padding-bottom: .4em; }
+  .feats { list-style: none; margin: 0; padding: 0; counter-reset: f; }
+  .feats li {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 10px 56px; align-items: baseline;
+    padding: 22px 0 24px;
+    background: radial-gradient(circle, var(--faint) 1px, transparent 1.5px) 0 0 / 7px 7px repeat-x;
+  }
+  .feats li:first-child { background-image: radial-gradient(circle, var(--muted) 1px, transparent 1.5px); }
+  .feats h3 {
+    font: 750 clamp(34px, 4.3vw, 66px)/.95 var(--display);
+    font-stretch: 62.5%;
+    letter-spacing: -.008em;
+  }
+  .feats p { font-size: 18px; color: var(--muted); max-width: 46ch; }
+  .feats p b { color: var(--ink); font-weight: 600; }
+
+  .none {
+    margin-top: clamp(70px, 9vw, 130px);
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+    gap: 20px 56px; align-items: start;
+  }
+  .none h3 { font: 750 clamp(34px, 4.3vw, 66px)/.95 var(--display); font-stretch: 62.5%; }
+  .none h3 + p { color: var(--muted); font-size: 17px; margin-top: 16px; max-width: 24ch; }
+  .none ul { list-style: none; margin: 0; padding: 0; }
+  .none li {
+    font: 800 clamp(48px, 7.6vw, 128px)/1 var(--display); font-stretch: 62.5%;
+    letter-spacing: -.012em;
+    color: var(--muted);
+  }
+  .none li span {
+    background: linear-gradient(var(--accent), var(--accent)) 0 56% / 100% .08em no-repeat;
+    padding: 0 .04em;
+  }
+
+  /* Memo */
+  .memo { padding: clamp(40px, 6vw, 90px) 0 clamp(100px, 12vw, 180px); }
+  .memo-grid {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+    gap: 24px 56px;
+  }
+  .memo h2 { font-size: clamp(34px, 4.3vw, 66px); font-weight: 750; line-height: .95; }
+  .memo .note {
+    max-width: 30em;
+    font-size: clamp(20px, 1.75vw, 26px); line-height: 1.5;
+  }
+  .memo .note p + p { margin-top: 1em; }
+  .memo .note a { text-decoration-color: var(--accent); text-underline-offset: .18em; text-decoration-thickness: 2px; }
+
+  /* Closing */
+  .close {
+    position: relative;
+    padding: 0 0 clamp(40px, 5vw, 64px);
+    overflow: hidden;
+    -webkit-user-select: none; user-select: none;
+  }
+  .close .field { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; display: block; }
+  .close .wrap { position: relative; z-index: 1; width: 100%; }
+  .bigmark {
+    font-size: clamp(150px, 41vw, 660px);
+    line-height: .8;
+    margin: 0 0 0 -.04em;
+    padding-top: clamp(80px, 8vw, 120px);
+    letter-spacing: -.02em;
+  }
+  .close-foot {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto;
+    gap: 28px 48px; align-items: end;
+    margin-top: clamp(30px, 4vw, 56px);
+    -webkit-user-select: text; user-select: text;
+  }
+  .close h2 { font-size: clamp(40px, 5vw, 80px); max-width: 12ch; }
+  .close .req { text-align: right; }
+  .foot {
+    display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between;
+    margin-top: clamp(60px, 7vw, 100px);
+    padding-top: 22px;
+    background: radial-gradient(circle, var(--faint) 1px, transparent 1.5px) 0 0 / 7px 7px repeat-x;
+    color: var(--muted); font-size: 15px;
+  }
+  .foot a { color: var(--muted); }
+  .foot a:hover { color: var(--ink); }
+
+  /* Tablet and narrower */
+  @media (max-width: 1020px) {
+    .shot { width: 100%; max-width: 392px; }
+    .nots li { grid-template-columns: 1fr; }
+    .memo-grid, .none { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 760px) {
+    body { font-size: 17px; }
+    .bar .wrap { height: 64px; gap: 6px; }
+    .bar-link, .bar .btn { display: none; }
+    .mark { font-size: 26px; }
+    .mark img { width: 30px; height: 30px; }
+    .hero { padding-top: 90px; min-height: clamp(620px, 100svh, 860px); }
+    .hero h1 { font-size: 28.4vw; line-height: .84; }
+    .hero h1 br.m { display: inline; }
+    .hero-foot { grid-template-columns: 1fr; }
+    .ctas { justify-content: stretch; flex-direction: column; }
+    .ctas .btn { width: 100%; }
+    .req, .close .req { text-align: left; }
+    .hint { top: 74px; font-size: 14px; }
+    .feats li { grid-template-columns: 1fr; padding: 20px 0 22px; }
+    .feats p { font-size: 17px; }
+    .shots-grid { grid-template-columns: minmax(0, 1fr); }
+    .shots h2, .all h2 { font-size: 15.4vw; }
+    .band h2 { font-size: 15.4vw; }
+    .shot, .shot:first-of-type { max-width: 340px; margin: 0 auto; justify-self: center; }
+    .shot.lower { margin-top: 24px; }
+    .close-foot { grid-template-columns: 1fr; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .btn, .hint { transition: none; }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="mark" href="#top" aria-label="wdrive, back to top"><img src="../../assets/icon.png" alt="" width="34" height="34">wdrive</a>
+    <a class="bar-link" href="https://github.com/kemuri/pen-driver">Source on GitHub</a>
+    <button class="toggle" type="button" id="theme" aria-label="Switch to light appearance">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 2.5a7.5 7.5 0 0 1 0 15z" fill="currentColor"/></svg>
+    </button>
+    <a class="btn btn-primary" href="https://github.com/kemuri/pen-driver/releases/latest">Download for Mac</a>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" id="top" aria-labelledby="hl">
+    <canvas class="field" aria-hidden="true"></canvas>
+    <p class="hint" id="hint">The headline is made of dots. Push through it, or press.</p>
+    <div class="wrap hero-inner">
+      <h1 class="display dotted" id="hl">
+        <span class="ln"><span class="w">All</span> <span class="w">the</span><br class="m"> <span class="w">features.</span></span>
+        <span class="ln"><span class="w">None</span> <span class="w">of</span><br class="m"> <span class="w">the</span> <span class="w">bloat</span><span class="yd">.</span></span>
+      </h1>
+      <div class="hero-foot">
+        <p class="lede"><strong>wdrive</strong> is a native Mac driver for Wacom and XP-Pen tablets. Mapping, pressure, tilt, pen buttons and a live preview, in one small window. Free and open source.</p>
+        <div>
+          <div class="ctas">
+            <a class="btn btn-quiet" href="https://github.com/kemuri/pen-driver">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+              Read it on GitHub
+            </a>
+            <a class="btn btn-primary" href="https://github.com/kemuri/pen-driver/releases/latest">Download for Mac</a>
+          </div>
+          <p class="req">macOS 15 or later. Apple silicon and Intel. Free.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="should" aria-labelledby="should-h">
+    <div class="wrap">
+      <h2 class="display" id="should-h">What a tablet driver should be.</h2>
+      <ul class="nots">
+        <li>
+          <p class="say display"><span>One small window,</span> <span class="no">not a control centre.</span></p>
+          <p class="why">wdrive opens one settings window. Mapping, pen and preview on the first page; everything else behind the gear.</p>
+        </li>
+        <li>
+          <p class="say display"><span>An icon you can hide,</span> <span class="no">not background services.</span></p>
+          <p class="why">It lives in the menu bar, and you can hide that too. No helper services, no kernel extension.</p>
+        </li>
+        <li>
+          <p class="say display"><span>Swift,</span> <span class="no">not Electron.</span></p>
+          <p class="why">Native SwiftUI, AppKit and Metal, written in Swift from the pen report up.</p>
+        </li>
+        <li>
+          <p class="say display"><span>The same step,</span> <span class="no">not a queue.</span></p>
+          <p class="why">One real-time thread reads each pen report, decodes it and moves the pointer. No queues and no thread hops, so a busy Mac doesn't add lag.</p>
+        </li>
+        <li>
+          <p class="say display"><span>Code you can read,</span> <span class="no">not a promise.</span></p>
+          <p class="why">wdrive is open source. Every line that touches your tablet is on GitHub.</p>
+        </li>
+        <li>
+          <p class="say display"><span>Notarized,</span> <span class="no">not &ldquo;open anyway&rdquo;.</span></p>
+          <p class="why">Signed with a Developer ID and notarized by Apple, so it opens like any other Mac app.</p>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="shots" aria-labelledby="shots-h">
+    <div class="wrap shots-grid">
+      <div class="shots-head">
+        <h2 class="display" id="shots-h">This is the whole app.</h2>
+        <p class="sub">One window, two pages. No dashboard, no tabs of tabs, no wizard.</p>
+      </div>
+      <figure class="shot">
+        <img data-dark="../../assets/app-mapping-dark.png" data-light="../../assets/app-mapping-light.png" src="../../assets/app-mapping-dark.png" width="364" height="763" alt="The wdrive window: a connected Wacom Intuos Pro M, a dot-grid preview of the tablet with two displays and the yellow pen dot, then Map to, Proportions, Display arrangement, Left-handed, Tip feel and Tap stability controls.">
+        <figcaption><b>The first page.</b> The tablet, its area, your displays and the pen, live, above the settings that change them.</figcaption>
+      </figure>
+      <figure class="shot lower">
+        <img data-dark="../../assets/app-settings-dark.png" data-light="../../assets/app-settings-light.png" src="../../assets/app-settings-dark.png" width="364" height="763" alt="The wdrive settings page: Pen enabled, Open at login, Show in menu bar, tablet details with 8192 pressure levels, and options for the dot preview and terrain.">
+        <figcaption><b>Behind the gear.</b> Login, menu bar, the tablet's details and how the preview looks.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="all" aria-labelledby="all-h">
+    <div class="wrap">
+      <div class="all-head">
+        <h2 class="display" id="all-h">The whole feature list.</h2>
+        <p>Not the highlights. All of it, top to bottom.</p>
+      </div>
+      <ul class="feats">
+        <li><h3>Any display, or all of them</h3><p>Map the tablet to the main display, any one display, or every display at once.</p></li>
+        <li><h3>A live map</h3><p>The preview shows the tablet, its active area, the displays inside it and where the pen is, as it moves.</p></li>
+        <li><h3>Its own display arrangement</h3><p>Arrange the displays for the tablet without touching how macOS arranges them.</p></li>
+        <li><h3>Circles stay round</h3><p>Keep proportions and the active area takes the shape of your screens.</p></li>
+        <li><h3>Fill, or draw your own</h3><p>Use the whole tablet, or drag the edges and corners of a custom area.</p></li>
+        <li><h3>Tap stability</h3><p>After touchdown the pointer holds still until the pen clearly moves, set from 0 to 0.6 mm on the tablet. Taps stay taps, and double-clicks land.</p></li>
+        <li><h3>Screen edges that work</h3><p>Past the edge of the area the pointer rests on the screen edge, so a hidden Dock and hot corners work as they do with a mouse.</p></li>
+        <li><h3>Tip feel</h3><p>How hard you press before it clicks.</p></li>
+        <li><h3>Pen buttons and eraser</h3><p>Both mappable.</p></li>
+        <li><h3>Left-handed</h3><p>Turns the tablet around.</p></li>
+        <li><h3>Modifier keys</h3><p>&#8984;-click, &#8679;-click and &#8997;-drag work, read from the keyboard itself.</p></li>
+        <li><h3>Mouse mode or tablet mode</h3><p>Tablet mode adds pressure, 8192 levels on an Intuos Pro, and tilt for drawing apps, and reports the eraser end.</p></li>
+        <li><h3>Your old settings</h3><p>On first run, wdrive imports your existing OpenTabletDriver settings.</p></li>
+        <li><h3>A preview that answers the pen</h3><p>A live dot grid, or contour-line terrain. A bump follows the pointer; pressing raises a hill that grows with pressure and fades. Tunable, and it only runs while the window is in front.</p></li>
+        <li><h3>Full screen, every display</h3><p>Press Space and the preview opens on every display.</p></li>
+        <li><h3>Menu bar</h3><p>That's where it lives. The icon can be hidden.</p></li>
+        <li><h3>Light and dark</h3><p>Both appearances.</p></li>
+        <li><h3>Signed and notarized</h3><p>Developer ID, notarized by Apple.</p></li>
+        <li><h3>No list of models</h3><p>wdrive reads the tablet's own HID report descriptor instead of a per-model table. <b>Built and tested on a Wacom Intuos Pro M.</b> XP-Pen tablets follow the same standard, but haven't been tested on hardware yet.</p></li>
+      </ul>
+
+      <div class="none">
+        <div>
+          <h3>Not included.</h3>
+          <p>Left out on purpose, and not coming later.</p>
+        </div>
+        <ul aria-label="Not included">
+          <li><span>Electron</span></li>
+          <li><span>Background services</span></li>
+          <li><span>A kernel extension</span></li>
+          <li><span>An account</span></li>
+          <li><span>Telemetry</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="memo" aria-labelledby="memo-h">
+    <div class="wrap memo-grid">
+      <h2 class="display" id="memo-h">Why this exists.</h2>
+      <div class="note">
+        <p>I use a pen tablet on a Mac. For a long time that meant OpenTabletDriver, and it was fine until the Mac got busy. Then the cursor lagged behind the pen, which is the one thing a tablet driver can't do.</p>
+        <p>So I wrote a small native one. A single real-time thread reads the pen and moves the pointer in the same step, and nothing gets in between. Then I kept going until it had everything I wanted from a driver, and it still fits in one small window.</p>
+        <p>It's open source, so you don't have to take my word for any of this. <a href="https://github.com/kemuri/pen-driver">The code is on GitHub.</a> Check it, and if something's wrong, fix it.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="close" aria-labelledby="close-h">
+    <canvas class="field" aria-hidden="true"></canvas>
+    <div class="wrap">
+      <p class="bigmark display dotted" aria-hidden="true"><span class="w">wdr</span><span class="w ti">i</span><span class="w">ve</span></p>
+      <div class="close-foot">
+        <h2 class="display" id="close-h">Your pen, without the wait.</h2>
+        <div>
+          <div class="ctas">
+            <a class="btn btn-quiet" href="https://github.com/kemuri/pen-driver">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+              Source on GitHub
+            </a>
+            <a class="btn btn-primary" href="https://github.com/kemuri/pen-driver/releases/latest">Download for Mac</a>
+          </div>
+          <p class="req">macOS 15 or later. Apple silicon and Intel. Free.</p>
+        </div>
+      </div>
+      <footer class="foot">
+        <span>wdrive. Free and open source, for pen tablets on the Mac.</span>
+        <a href="https://github.com/kemuri/pen-driver">github.com/kemuri/pen-driver</a>
+      </footer>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  var root = document.documentElement;
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var fields = [];
+
+  /* ---------- theme ---------- */
+  var toggle = document.getElementById('theme');
+  function theme() { return root.getAttribute('data-theme') === 'light' ? 'light' : 'dark'; }
+  function applyTheme(t) {
+    root.setAttribute('data-theme', t);
+    toggle.setAttribute('aria-label', t === 'dark' ? 'Switch to light appearance' : 'Switch to dark appearance');
+    document.querySelectorAll('img[data-dark]').forEach(function (img) {
+      var src = img.getAttribute(t === 'dark' ? 'data-dark' : 'data-light');
+      if (img.getAttribute('src') !== src) img.setAttribute('src', src);
+    });
+    fields.forEach(function (f) { f.recolor(); });
+  }
+  toggle.addEventListener('click', function () {
+    var t = theme() === 'dark' ? 'light' : 'dark';
+    try { localStorage.setItem('wdrive-theme', t); } catch (e) {}
+    applyTheme(t);
+  });
+  applyTheme(theme());
+
+  /* ---------- hint copy for touch ---------- */
+  if (!window.matchMedia('(pointer: fine)').matches) {
+    document.getElementById('hint').textContent = 'The headline is made of dots. Drag through it.';
+  }
+
+  /* ---------- the yellow dot grows into the band ---------- */
+  var band = document.querySelector('.band');
+  function reveal() {
+    if (reduce.matches) { root.classList.remove('reveal'); return; }
+    var vh = window.innerHeight, r = band.getBoundingClientRect();
+    var p = (vh - r.top) / (vh * 0.75);
+    if (p >= 1 || r.bottom < 0) { root.classList.remove('reveal'); return; }
+    root.classList.add('reveal');
+    p = Math.max(0, p);
+    var e = p * p * (3 - 2 * p);
+    var f0 = fields[0], cx = f0 && f0.dots && f0.dots.length ? f0.dots[0].hx : r.width / 2;
+    var full = Math.hypot(Math.max(cx, r.width - cx), vh);
+    band.style.setProperty('--cx', cx.toFixed(1) + 'px');
+    band.style.setProperty('--r', (14 + e * full).toFixed(1) + 'px');
+  }
+  var revealQueued = false;
+  window.addEventListener('scroll', function () {
+    if (revealQueued) return;
+    revealQueued = true;
+    requestAnimationFrame(function () { revealQueued = false; reveal(); });
+  }, { passive: true });
+  window.addEventListener('resize', reveal);
+  reveal();
+
+  /* ---------- dot field ---------- */
+  function hexRGB(h) {
+    h = h.trim().replace('#', '');
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  }
+  function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+  function rgba(c, a) { return 'rgba(' + (c[0] | 0) + ',' + (c[1] | 0) + ',' + (c[2] | 0) + ',' + a.toFixed(3) + ')'; }
+
+  var SP = 7;          // grid spacing, css px
+  var LEVELS = 8;      // colour buckets for raised dots
+
+  function DotField(section, textEl, opts) {
+    this.section = section;
+    this.canvas = section.querySelector('canvas.field');
+    this.ctx = this.canvas.getContext('2d');
+    this.textEl = textEl;
+    this.opts = opts || {};
+    this.visible = true;
+    this.raf = 0;
+    this.px = -1e4; this.py = -1e4;
+    this.inside = false;
+    this.bump = 0;
+    this.hills = [];
+    this.press = null;
+    this.n = 0;
+    this.last = 0;
+    this.ready = false;
+    this.loop = this.loop.bind(this);
+    this.bindEvents();
+  }
+
+  DotField.prototype.colors = function () {
+    var cs = getComputedStyle(root);
+    this.paper = cs.getPropertyValue('--paper').trim();
+    this.inkC = hexRGB(cs.getPropertyValue('--ink'));
+    this.accC = hexRGB(cs.getPropertyValue('--accent'));
+    this.dark = theme() === 'dark';
+    var a0 = this.dark ? 0.2 : 0.24, a1 = this.dark ? 0.42 : 0.46;
+    this.smallBase = rgba(this.inkC, a0);
+    this.bigBase = rgba(this.inkC, a1);
+    this.smallLv = []; this.bigLv = [];
+    for (var k = 0; k < LEVELS; k++) {
+      var t = (k + 1) / LEVELS;
+      this.smallLv.push(rgba(mix(this.inkC, this.accC, t * 0.9), a0 + (0.95 - a0) * t));
+      this.bigLv.push(rgba(mix(this.inkC, this.accC, t * 0.9), a1 + (1 - a1) * t));
+    }
+    this.letterInk = rgba(this.inkC, 1);
+    this.letterHot = rgba(this.accC, 1);
+    this.yellow = rgba(this.accC, 1);
+  };
+
+  DotField.prototype.build = function (intro) {
+    var sec = this.section, W = sec.clientWidth, H = sec.clientHeight;
+    if (!W || !H) return;
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.W = W; this.H = H; this.dpr = dpr;
+    this.canvas.width = Math.round(W * dpr);
+    this.canvas.height = Math.round(H * dpr);
+    this.colors();
+
+    // 1. Draw the text into a mask, word by word, exactly where the DOM laid it out.
+    var mask = document.createElement('canvas');
+    mask.width = W; mask.height = H;
+    var m = mask.getContext('2d', { willReadFrequently: true });
+    var cs = getComputedStyle(this.textEl);
+    var size = parseFloat(cs.fontSize);
+    var font = cs.fontWeight + ' extra-condensed ' + size + 'px ' + cs.fontFamily;
+    m.font = font;
+    if (m.font.indexOf('condensed') < 0) m.font = cs.fontWeight + ' ' + size + 'px ' + cs.fontFamily;
+    if ('fontStretch' in m) m.fontStretch = 'extra-condensed';
+    var met = m.measureText('Hg');
+    var A = met.fontBoundingBoxAscent || size * 0.9, D = met.fontBoundingBoxDescent || size * 0.25;
+    var sr = sec.getBoundingClientRect();
+    m.fillStyle = '#000';
+    var self = this;
+    this.dots = [];
+    function place(el) {
+      var r = el.getBoundingClientRect();
+      var txt = el.textContent;
+      var w = m.measureText(txt).width || 1;
+      return { x: r.left - sr.left, y: r.top - sr.top + r.height * A / (A + D), sx: r.width / w, r: r, txt: txt };
+    }
+    this.textEl.querySelectorAll('.w').forEach(function (el) {
+      var p = place(el);
+      m.save(); m.translate(p.x, p.y); m.scale(p.sx, 1); m.fillText(p.txt, 0, 0); m.restore();
+      if (el.classList.contains('ti')) {
+        // Swap the tittle of the i for the yellow dot.
+        var xh = m.measureText('x').actualBoundingBoxAscent;
+        var it = m.measureText('i').actualBoundingBoxAscent;
+        var gap = it - xh;
+        m.clearRect(p.x - 4, p.y - it - 6, p.r.width + 8, gap + 6 - gap * 0.12);
+        var rr = Math.max(gap * 0.46, p.r.width * 0.3);
+        self.dots.push({ hx: p.x + p.r.width / 2, hy: p.y - xh - gap * 0.55, r: rr });
+      }
+    });
+    var yd = this.textEl.querySelector('.yd');
+    if (yd) {
+      var p = place(yd);
+      var pm = m.measureText('.');
+      var top = pm.actualBoundingBoxAscent || size * 0.14;
+      var cx = p.x + ((pm.actualBoundingBoxRight - pm.actualBoundingBoxLeft) / 2 || pm.width / 2) * p.sx;
+      this.dots.push({ hx: cx, hy: p.y - top / 2, r: top * 0.62 });
+    }
+    var img = m.getImageData(0, 0, W, H).data;
+    function on(x, y) {
+      x = x | 0; y = y | 0;
+      if (x < 0 || y < 0 || x >= W || y >= H) return false;
+      return img[(y * W + x) * 4 + 3] > 110;
+    }
+
+    // 2. Background grid, skipping dots that sit under the letters.
+    var ox = (W % SP) / 2 + SP / 2, oy = (H % SP) / 2 + SP / 2;
+    var cols = Math.floor((W - ox) / SP) + 1, rows = Math.floor((H - oy) / SP) + 1;
+    this.ox = ox; this.oy = oy; this.cols = cols; this.rows = rows;
+    var skip = new Uint8Array(cols * rows);
+    for (var j = 0; j < rows; j++) for (var i = 0; i < cols; i++) {
+      var x = ox + i * SP, y = oy + j * SP;
+      if (on(x, y) || on(x - 2, y) || on(x + 2, y) || on(x, y - 2) || on(x, y + 2)) skip[j * cols + i] = 1;
+    }
+    this.skip = skip;
+
+    // 3. Letter particles, on a grid fine enough to read at this size.
+    var s = Math.max(3.4, Math.min(SP, size / 23));
+    if (s > SP) s = SP;
+    var lox = s === SP ? ox : (W % s) / 2, loy = s === SP ? oy : (H % s) / 2;
+    var hx = [], hy = [];
+    for (var y2 = loy; y2 < H; y2 += s) for (var x2 = lox; x2 < W; x2 += s) {
+      if (on(x2, y2)) { hx.push(x2); hy.push(y2); }
+    }
+    var n = hx.length, old = this.n === n && !intro;
+    this.n = n; this.lr = s * 0.4;
+    this.hx = new Float32Array(hx); this.hy = new Float32Array(hy);
+    if (!old) {
+      this.x = new Float32Array(n); this.y = new Float32Array(n);
+      this.vx = new Float32Array(n); this.vy = new Float32Array(n);
+      var animate = intro && !reduce.matches;
+      for (var q = 0; q < n; q++) {
+        if (animate) {
+          var a = Math.random() * Math.PI * 2, d = (0.15 + Math.random() * 0.85) * Math.min(W, H) * 0.5;
+          this.x[q] = this.hx[q] + Math.cos(a) * d;
+          this.y[q] = this.hy[q] + Math.sin(a) * d;
+        } else { this.x[q] = this.hx[q]; this.y[q] = this.hy[q]; }
+      }
+    } else {
+      this.x.set(this.hx); this.y.set(this.hy); this.vx.fill(0); this.vy.fill(0);
+    }
+    this.dots.forEach(function (dt) {
+      dt.x = dt.hx; dt.y = dt.hy; dt.vx = 0; dt.vy = 0;
+      if (intro && !reduce.matches) { dt.y = dt.hy - H * 0.6; }
+    });
+    this.cacheBg();
+    this.ready = true;
+    this.kick();
+  };
+
+  DotField.prototype.cacheBg = function () {
+    var c = this.bg || (this.bg = document.createElement('canvas'));
+    c.width = this.canvas.width; c.height = this.canvas.height;
+    var g = c.getContext('2d');
+    g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    g.fillStyle = this.paper; g.fillRect(0, 0, this.W, this.H);
+    this.gridPaths(g, 0, 0, this.cols - 1, this.rows - 1);
+  };
+
+  // Draw the resting grid dots between column/row bounds.
+  DotField.prototype.gridPaths = function (g, i0, j0, i1, j1) {
+    var cols = this.cols, skip = this.skip, ox = this.ox, oy = this.oy;
+    g.fillStyle = this.smallBase; g.beginPath();
+    for (var j = j0; j <= j1; j++) for (var i = i0; i <= i1; i++) {
+      if (skip[j * cols + i] || (i % 5 === 0 && j % 5 === 0)) continue;
+      var x = ox + i * SP, y = oy + j * SP;
+      g.moveTo(x + 0.8, y); g.arc(x, y, 0.8, 0, 6.2832);
+    }
+    g.fill();
+    g.fillStyle = this.bigBase; g.beginPath();
+    for (j = j0 - (j0 % 5); j <= j1; j += 5) for (i = i0 - (i0 % 5); i <= i1; i += 5) {
+      if (i < i0 || j < j0 || skip[j * cols + i]) continue;
+      x = ox + i * SP; y = oy + j * SP;
+      g.moveTo(x + 1.35, y); g.arc(x, y, 1.35, 0, 6.2832);
+    }
+    g.fill();
+  };
+
+  DotField.prototype.bindEvents = function () {
+    var self = this, sec = this.section;
+    function pos(e) {
+      var r = sec.getBoundingClientRect();
+      self.px = e.clientX - r.left; self.py = e.clientY - r.top;
+    }
+    sec.addEventListener('pointermove', function (e) {
+      if (reduce.matches || !self.ready) return;
+      pos(e); self.inside = true;
+      if (self.press) {
+        self.press.x = self.px; self.press.y = self.py;
+        if (e.pressure > 0) self.press.target = 0.5 + e.pressure * 1.1;
+      }
+      self.kick();
+    });
+    sec.addEventListener('pointerleave', function () {
+      self.inside = false; self.release(); self.kick();
+    });
+    sec.addEventListener('pointerdown', function (e) {
+      if (reduce.matches || !self.ready || e.button > 0) return;
+      if (e.target.closest('a, button')) return;
+      pos(e); self.inside = true;
+      var pr = e.pressure > 0 ? e.pressure : 0.5;
+      self.press = { x: self.px, y: self.py, amp: 0.1, target: 0.5 + pr * 1.1, held: true };
+      self.hills.push(self.press);
+      self.kick();
+    });
+    function up() { self.release(); self.kick(); }
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  };
+  DotField.prototype.release = function () { if (this.press) { this.press.held = false; this.press = null; } };
+
+  DotField.prototype.kick = function () {
+    if (!this.raf && this.visible && this.ready) {
+      this.last = 0;
+      this.raf = requestAnimationFrame(this.loop);
+    }
+  };
+
+  DotField.prototype.recolor = function () {
+    if (!this.ready) return;
+    this.colors(); this.cacheBg(); this.kick();
+  };
+
+  DotField.prototype.loop = function (now) {
+    this.raf = 0;
+    var dt = this.last ? Math.min(2.5, (now - this.last) / 16.667) : 1;
+    this.last = now;
+    var busy = this.step(dt);
+    this.draw();
+    if (busy && this.visible) this.raf = requestAnimationFrame(this.loop);
+  };
+
+  DotField.prototype.step = function (dt) {
+    var busy = false, still = reduce.matches;
+    // Pointer bump eases in and out.
+    var target = this.inside && !still ? 1 : 0;
+    this.bump += (target - this.bump) * Math.min(1, 0.18 * dt);
+    if (Math.abs(target - this.bump) > 0.005) busy = true; else this.bump = target;
+    // Hills grow while held, then fade over a couple of seconds.
+    for (var h = this.hills.length - 1; h >= 0; h--) {
+      var hl = this.hills[h];
+      if (hl.held) { hl.amp += (hl.target - hl.amp) * Math.min(1, 0.07 * dt); busy = true; }
+      else { hl.amp *= Math.pow(0.968, dt); if (hl.amp < 0.01) this.hills.splice(h, 1); else busy = true; }
+    }
+    if (still) {
+      if (this.n) { this.x.set(this.hx); this.y.set(this.hy); }
+      return false;
+    }
+    // Letter dots: pushed away from the pointer, sprung back home.
+    var px = this.px, py = this.py, R = 84 * this.bump, R2 = R * R;
+    var hills = this.hills;
+    var k = 0.055 * dt, damp = Math.pow(0.8, dt);
+    var x = this.x, y = this.y, vx = this.vx, vy = this.vy, hx = this.hx, hy = this.hy;
+    var moving = 0;
+    for (var i = 0; i < this.n; i++) {
+      var fx = (hx[i] - x[i]) * k, fy = (hy[i] - y[i]) * k;
+      var dx = x[i] - px, dy = y[i] - py, d2 = dx * dx + dy * dy;
+      if (d2 < R2 && d2 > 0.01) {
+        var d = Math.sqrt(d2), f = (1 - d / R); f = f * f * 7 * dt;
+        fx += dx / d * f; fy += dy / d * f;
+      }
+      for (var q = 0; q < hills.length; q++) {
+        var H = hills[q]; if (!H.held) continue;
+        var hr = 90 + H.amp * 70;
+        dx = x[i] - H.x; dy = y[i] - H.y; d2 = dx * dx + dy * dy;
+        if (d2 < hr * hr && d2 > 0.01) {
+          d = Math.sqrt(d2); f = (1 - d / hr); f = f * f * 9 * H.amp * dt;
+          fx += dx / d * f; fy += dy / d * f;
+        }
+      }
+      vx[i] = (vx[i] + fx) * damp; vy[i] = (vy[i] + fy) * damp;
+      x[i] += vx[i] * dt; y[i] += vy[i] * dt;
+      if (vx[i] * vx[i] + vy[i] * vy[i] > 0.0004 || Math.abs(x[i] - hx[i]) + Math.abs(y[i] - hy[i]) > 0.15) moving++;
+      else { x[i] = hx[i]; y[i] = hy[i]; vx[i] = 0; vy[i] = 0; }
+    }
+    for (var di = 0; di < this.dots.length; di++) {
+      var o = this.dots[di];
+      var ofx = (o.hx - o.x) * k * 0.8, ofy = (o.hy - o.y) * k * 0.8;
+      dx = o.x - px; dy = o.y - py; d2 = dx * dx + dy * dy;
+      var RR = R + o.r;
+      if (d2 < RR * RR && d2 > 0.01) { d = Math.sqrt(d2); f = (1 - d / RR); f = f * f * 5 * dt; ofx += dx / d * f; ofy += dy / d * f; }
+      o.vx = (o.vx + ofx) * damp; o.vy = (o.vy + ofy) * damp;
+      o.x += o.vx * dt; o.y += o.vy * dt;
+      if (o.vx * o.vx + o.vy * o.vy > 0.0004 || Math.abs(o.x - o.hx) + Math.abs(o.y - o.hy) > 0.15) moving++;
+      else { o.x = o.hx; o.y = o.hy; o.vx = o.vy = 0; }
+    }
+    return busy || moving > 0;
+  };
+
+  DotField.prototype.draw = function () {
+    var g = this.ctx, W = this.W, H = this.H;
+    g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    g.drawImage(this.bg, 0, 0, W, H);
+
+    // Raised grid dots near the pointer and under any hills.
+    var src = [];
+    if (this.bump > 0.01 && this.inside) src.push({ x: this.px, y: this.py, a: this.bump * 0.9, s: 34 });
+    for (var h = 0; h < this.hills.length; h++) {
+      var hl = this.hills[h];
+      src.push({ x: hl.x, y: hl.y, a: hl.amp, s: 46 + hl.amp * 34 });
+    }
+    if (src.length) {
+      var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      src.forEach(function (s) {
+        var e = s.s * 3;
+        x0 = Math.min(x0, s.x - e); y0 = Math.min(y0, s.y - e - 12);
+        x1 = Math.max(x1, s.x + e); y1 = Math.max(y1, s.y + e);
+      });
+      var i0 = Math.max(0, Math.floor((x0 - this.ox) / SP)), i1 = Math.min(this.cols - 1, Math.ceil((x1 - this.ox) / SP));
+      var j0 = Math.max(0, Math.floor((y0 - this.oy) / SP)), j1 = Math.min(this.rows - 1, Math.ceil((y1 - this.oy) / SP));
+      if (i1 >= i0 && j1 >= j0) {
+        g.fillStyle = this.paper;
+        g.fillRect(this.ox + (i0 - 0.5) * SP, this.oy + (j0 - 0.5) * SP, (i1 - i0 + 1) * SP, (j1 - j0 + 1) * SP);
+        var cols = this.cols, skip = this.skip, ox = this.ox, oy = this.oy;
+        var paths = [];
+        for (var b = 0; b <= LEVELS * 2 + 1; b++) paths.push([]);
+        for (var j = j0; j <= j1; j++) for (var i = i0; i <= i1; i++) {
+          if (skip[j * cols + i]) continue;
+          var x = ox + i * SP, y = oy + j * SP, v = 0;
+          for (var q = 0; q < src.length; q++) {
+            var s = src[q], dx = x - s.x, dy = y - s.y;
+            v += s.a * Math.exp(-(dx * dx + dy * dy) / (2 * s.s * s.s));
+          }
+          if (v > 1.6) v = 1.6;
+          var big = (i % 5 === 0 && j % 5 === 0);
+          var lv = v < 0.04 ? -1 : Math.min(LEVELS - 1, Math.floor(v / 1.1 * LEVELS));
+          var r = (big ? 1.35 : 0.8) * (1 + v * 1.5);
+          paths[(big ? LEVELS + 1 : 0) + lv + 1].push(x, y - v * 9, r);
+        }
+        for (b = 0; b < paths.length; b++) {
+          var p = paths[b]; if (!p.length) continue;
+          var big2 = b > LEVELS, lv2 = (big2 ? b - LEVELS - 1 : b) - 1;
+          g.fillStyle = lv2 < 0 ? (big2 ? this.bigBase : this.smallBase) : (big2 ? this.bigLv[lv2] : this.smallLv[lv2]);
+          g.beginPath();
+          for (var t = 0; t < p.length; t += 3) { g.moveTo(p[t] + p[t + 2], p[t + 1]); g.arc(p[t], p[t + 1], p[t + 2], 0, 6.2832); }
+          g.fill();
+        }
+      }
+    }
+
+    // Letter dots: ink at home, yellow while they're out.
+    var n = this.n, X = this.x, Y = this.y, HX = this.hx, HY = this.hy, lr = this.lr;
+    g.fillStyle = this.letterInk; g.beginPath();
+    var hot = [];
+    for (var k = 0; k < n; k++) {
+      var ddx = X[k] - HX[k], ddy = Y[k] - HY[k];
+      if (ddx * ddx + ddy * ddy > 9) { hot.push(k); continue; }
+      g.moveTo(X[k] + lr, Y[k]); g.arc(X[k], Y[k], lr, 0, 6.2832);
+    }
+    g.fill();
+    if (hot.length) {
+      g.fillStyle = this.letterHot; g.beginPath();
+      for (var z = 0; z < hot.length; z++) {
+        k = hot[z];
+        g.moveTo(X[k] + lr, Y[k]); g.arc(X[k], Y[k], lr, 0, 6.2832);
+      }
+      g.fill();
+    }
+    g.fillStyle = this.yellow;
+    for (var d = 0; d < this.dots.length; d++) {
+      var o = this.dots[d];
+      g.beginPath(); g.arc(o.x, o.y, o.r, 0, 6.2832); g.fill();
+    }
+  };
+
+  function start() {
+    var hero = document.querySelector('.hero'), close = document.querySelector('.close');
+    var test = document.createElement('canvas').getContext('2d');
+    if (!test) return;
+    fields.push(new DotField(hero, hero.querySelector('.dotted')));
+    fields.push(new DotField(close, close.querySelector('.dotted')));
+    root.classList.add('dots-on');
+    var intro = !/[?&]still/.test(location.search);
+    fields.forEach(function (f, i) { f.build(intro && i === 0); });
+
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        fields.forEach(function (f) {
+          if (f.section !== en.target) return;
+          f.visible = en.isIntersecting;
+          if (f.visible) f.kick();
+          else if (f.raf) { cancelAnimationFrame(f.raf); f.raf = 0; }
+        });
+      });
+    });
+    fields.forEach(function (f) { io.observe(f.section); });
+
+    var t = 0, lastW = window.innerWidth;
+    window.addEventListener('resize', function () {
+      clearTimeout(t);
+      t = setTimeout(function () {
+        // Ignore height-only changes from mobile browser chrome.
+        var w = window.innerWidth;
+        if (w === lastW && !window.matchMedia('(pointer: fine)').matches) return;
+        lastW = w;
+        fields.forEach(function (f) { f.build(false); });
+      }, 160);
+    });
+    reduce.addEventListener && reduce.addEventListener('change', function () {
+      fields.forEach(function (f) { f.build(false); });
+      reveal();
+    });
+  }
+
+  var go = function () { start(); };
+  if (document.fonts && document.fonts.load) {
+    var done = false;
+    var once = function () { if (!done) { done = true; go(); } };
+    Promise.all([
+      document.fonts.load('800 100px Archivo'),
+      document.fonts.load('750 100px Archivo')
+    ]).then(function () { return document.fonts.ready; }).then(once, once);
+    setTimeout(once, 2500);
+  } else {
+    go();
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1043 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wdrive: a fast, native pen tablet driver for the Mac</title>
+<meta name="description" content="wdrive is a free, open source, native macOS driver and companion app for Wacom and XP-Pen pen tablets. All the features, none of the bloat.">
+<link rel="icon" href="../../assets/icon.png">
+<script>
+  try { var t = localStorage.getItem('wdrive-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+<style>
+  :root {
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+    --gutter: 56px;
+    --col: min(430px, 33vw);
+  }
+  [data-theme="dark"] {
+    --paper: #0F0C07;
+    --ink: #DCD8D2;
+    --accent: #FFCD28;
+    --surface: #1B1813;
+    --screen: #0A0805;
+    --muted: rgba(220, 216, 210, .62);
+    --quiet: rgba(220, 216, 210, .38);
+    --line: rgba(220, 216, 210, .12);
+    --panel: rgba(220, 216, 210, .05);
+    color-scheme: dark;
+  }
+  [data-theme="light"] {
+    --paper: #F5F2EC;
+    --ink: #26221C;
+    --accent: #E39A00;
+    --surface: #E3DED5;
+    --screen: #F4F1EB;
+    --muted: rgba(38, 34, 28, .66);
+    --quiet: rgba(38, 34, 28, .44);
+    --line: rgba(38, 34, 28, .13);
+    --panel: rgba(38, 34, 28, .045);
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 17px/1.55 var(--sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  a { color: inherit; }
+  img { display: block; max-width: 100%; height: auto; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+  .mono { font-family: var(--mono); font-feature-settings: "tnum"; }
+  .skip { position: absolute; left: -9999px; top: 8px; }
+  .skip:focus { left: 8px; z-index: 10; background: var(--paper); padding: 8px 12px; }
+
+  /* Navigation */
+  .nav {
+    position: absolute; inset: 0 0 auto 0; z-index: 4;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 18px var(--gutter);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 600; font-size: 17px; letter-spacing: -.01em; }
+  .brand img { width: 28px; height: 28px; }
+  .nav-right { display: flex; align-items: center; gap: 6px; }
+  .nav-link { text-decoration: none; color: var(--muted); font-size: 15px; padding: 8px 12px; border-radius: 8px; }
+  .nav-link:hover { color: var(--ink); }
+  .theme {
+    width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line);
+    background: transparent; color: var(--ink); cursor: pointer; display: grid; place-items: center;
+  }
+  .theme:hover { background: var(--panel); }
+  .theme svg { width: 18px; height: 18px; }
+  [data-theme="dark"] .theme .moon, [data-theme="light"] .theme .sun { display: none; }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex; align-items: center; gap: 10px;
+    min-height: 46px; padding: 0 20px; border-radius: 12px;
+    font: 600 16px/1 var(--sans); text-decoration: none; letter-spacing: -.005em;
+  }
+  .btn-primary { background: var(--ink); color: var(--paper); }
+  .btn-primary::before {
+    content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+  .btn-primary:hover { background: color-mix(in srgb, var(--ink) 88%, var(--paper)); }
+  .btn-quiet { color: var(--ink); border: 1px solid var(--line); }
+  .btn-quiet:hover { background: var(--panel); }
+  .req { color: var(--quiet); font-size: 14px; margin: 14px 0 0; }
+
+  /* Story */
+  .story { position: relative; }
+  .track { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+  .stage { position: sticky; top: 0; height: 100vh; }
+  .rig {
+    position: absolute; left: 0; top: 0; transform-origin: 0 0;
+    pointer-events: auto; will-change: transform; touch-action: pan-y;
+  }
+  .rig canvas, .mini canvas { display: block; width: 100%; height: 100%; }
+  .rig.is-live { cursor: none; }
+  .hint {
+    position: absolute; margin: 0; text-align: center; font-size: 14px; color: var(--quiet);
+  }
+  .readout {
+    position: absolute; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    margin: 0; opacity: 0; font-size: 14px;
+  }
+  .chip {
+    display: inline-flex; align-items: center; gap: 12px;
+    padding: 7px 12px; border-radius: 9px; background: var(--panel); border: 1px solid var(--line);
+  }
+  .chip .k { color: var(--muted); }
+  .chip .v { font-weight: 600; }
+  .chip .v.mono { font-weight: 500; }
+  .chip .bar { width: 120px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+  .chip .bar i { display: block; height: 100%; width: 0; background: var(--ink); border-radius: 3px; }
+  .note { color: var(--quiet); }
+
+  .hero { position: relative; height: 100vh; min-height: 620px; padding: 104px var(--gutter) 0; }
+  .hero-text { max-width: 960px; margin: 0 auto; text-align: center; }
+  h1 {
+    margin: 0; font-size: clamp(40px, 4.3vw, 64px); line-height: 1.04;
+    letter-spacing: -.032em; font-weight: 650; text-wrap: balance;
+  }
+  .lede {
+    margin: 18px auto 0; max-width: 40em; color: var(--muted);
+    font-size: 18px; line-height: 1.5; text-wrap: pretty;
+  }
+  .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 26px; }
+  .hero .req { margin-top: 12px; }
+  .hero-mobile { display: none; }
+
+  .steps { position: relative; z-index: 1; padding: 0 0 18vh var(--gutter); }
+  .step { min-height: 84vh; display: flex; align-items: center; }
+  .step-text { width: var(--col); transition: opacity .45s ease; opacity: .26; }
+  .step.is-active .step-text { opacity: 1; }
+  .num {
+    margin: 0 0 14px; font: 500 14px/1 var(--mono); color: var(--quiet);
+    display: flex; align-items: center; gap: 10px;
+  }
+  .num b { font-weight: 600; color: var(--ink); display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line); }
+  .step h2 { margin: 0; font-size: clamp(26px, 2.3vw, 34px); line-height: 1.12; letter-spacing: -.022em; font-weight: 640; text-wrap: balance; }
+  .step p.body { margin: 14px 0 0; color: var(--muted); text-wrap: pretty; }
+  .mini { display: none; }
+
+  /* Sections after the story */
+  .section { padding: 120px var(--gutter); }
+  .section-head { max-width: 620px; margin: 0 auto; text-align: center; }
+  .section-head h2, .source h2, .end h2 {
+    margin: 0; font-size: clamp(30px, 3vw, 44px); line-height: 1.08; letter-spacing: -.028em; font-weight: 650; text-wrap: balance;
+  }
+  .section-head p { margin: 16px auto 0; color: var(--muted); max-width: 34em; text-wrap: pretty; }
+  .app { border-top: 1px solid var(--line); }
+  .app-block + .app-block { margin-top: 140px; }
+  .shots { display: flex; justify-content: center; align-items: flex-start; gap: 40px; margin-top: 56px; }
+  .shots figure { margin: 0; width: 364px; max-width: 100%; }
+  .shots img { width: 100%; filter: drop-shadow(0 24px 48px rgba(0,0,0,.35)); }
+  [data-theme="light"] .shots img { filter: drop-shadow(0 20px 40px rgba(60,45,20,.16)); }
+  .shots figcaption { margin-top: 18px; font-size: 14px; color: var(--quiet); text-align: center; }
+  .shots .offset { margin-top: 72px; }
+  [data-theme="dark"] .day-only, [data-theme="light"] .night-only { display: none; }
+
+  .box { border-top: 1px solid var(--line); }
+  .box-inner { max-width: 1080px; margin: 0 auto; display: grid; grid-template-columns: 300px 1fr; gap: 64px; }
+  .box h2 { margin: 0; font-size: clamp(28px, 2.6vw, 38px); line-height: 1.1; letter-spacing: -.025em; font-weight: 650; }
+  .box-intro { color: var(--muted); margin: 14px 0 0; }
+  .box dl { margin: 0; display: grid; grid-template-columns: 1fr 1fr; column-gap: 48px; }
+  .box dl > div { padding: 18px 0; border-top: 1px solid var(--line); }
+  .box dt { font-weight: 600; }
+  .box dd { margin: 4px 0 0; color: var(--muted); font-size: 16px; line-height: 1.5; }
+  kbd { font: 500 14px/1 var(--sans); padding: 2px 6px; border-radius: 5px; border: 1px solid var(--line); background: var(--panel); }
+
+  .source { border-top: 1px solid var(--line); }
+  .source-inner { max-width: 1080px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 64px; align-items: start; }
+  .source p { color: var(--muted); margin: 0 0 16px; text-wrap: pretty; }
+  .source p strong { color: var(--ink); font-weight: 600; }
+  .nots { list-style: none; padding: 0; margin: 28px 0 32px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .nots li { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); font-size: 15px; color: var(--muted); }
+
+  .end { border-top: 1px solid var(--line); text-align: center; padding-top: 140px; padding-bottom: 140px; }
+  .end h2 { max-width: 14em; margin: 0 auto; }
+  .end p.sub { color: var(--muted); margin: 16px auto 28px; max-width: 30em; }
+  .end .actions { margin-top: 0; }
+
+  footer {
+    border-top: 1px solid var(--line); padding: 28px var(--gutter);
+    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; color: var(--quiet); font-size: 14px;
+  }
+  footer .brand { font-size: 15px; color: var(--ink); }
+  footer .brand img { width: 22px; height: 22px; }
+  footer nav { display: flex; gap: 20px; align-items: center; }
+  footer nav a { text-decoration: none; }
+  footer nav a:hover { color: var(--ink); }
+
+  /* Phones and narrow windows: no pinning, one small tablet per step */
+  @media (max-width: 959px) {
+    :root { --gutter: 22px; }
+    .track { display: none; }
+    .hero { height: auto; min-height: 0; padding-top: 92px; padding-bottom: 24px; }
+    .hero-text { text-align: left; }
+    .lede { margin-left: 0; font-size: 17px; }
+    .actions { justify-content: flex-start; }
+    .hero-mobile { display: block; margin-top: 36px; }
+    .hero-mobile .mini { display: block; }
+    .hero-mobile .hint-m { margin: 12px 0 0; font-size: 14px; color: var(--quiet); }
+    .steps { padding: 24px var(--gutter) 40px; }
+    .step { min-height: 0; display: block; padding: 40px 0; border-top: 1px solid var(--line); }
+    .step-text { width: auto; opacity: 1; }
+    .mini { display: block; aspect-ratio: 1.54; margin-bottom: 22px; touch-action: pan-y; }
+    .section { padding: 80px var(--gutter); }
+    .app-block + .app-block { margin-top: 96px; }
+    .shots { flex-direction: column; align-items: center; gap: 40px; margin-top: 40px; }
+    .shots .offset { margin-top: 0; }
+    .box-inner, .source-inner { grid-template-columns: 1fr; gap: 32px; }
+    .box dl { grid-template-columns: 1fr; }
+    .end { padding-top: 96px; padding-bottom: 96px; }
+  }
+  @media (max-width: 480px) {
+    h1 { font-size: 38px; }
+    .nav-link { display: none; }
+    .actions .btn { flex: 1 1 auto; justify-content: center; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .step-text { transition: none; }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#story-steps">Skip to the features</a>
+
+<header class="nav">
+  <a class="brand" href="#top" aria-label="wdrive, back to top"><img src="../../assets/icon.png" alt="" width="28" height="28"><span>wdrive</span></a>
+  <div class="nav-right">
+    <a class="nav-link" href="https://github.com/kemuri/pen-driver">Source on GitHub</a>
+    <button class="theme" id="theme" type="button" aria-label="Switch to day appearance">
+      <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
+      <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.6A8.2 8.2 0 0 1 9.4 4a8.2 8.2 0 1 0 10.6 10.6Z"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="top">
+<section class="story" id="story">
+  <div class="track" aria-hidden="true"><div class="stage">
+    <div class="rig" id="rig"><canvas id="main-canvas"></canvas></div>
+    <p class="hint" id="hint">The live preview from the app, enlarged. Move your pointer over it, and press to raise a hill.</p>
+    <div class="readout" id="readout"></div>
+  </div></div>
+
+  <div class="hero">
+    <div class="hero-text">
+      <h1>Your pen, exactly where you put it.</h1>
+      <p class="lede">wdrive is a fast, native driver and companion app for Wacom and XP-Pen tablets on the Mac. All the features, none of the bloat. Free and open source.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="https://github.com/kemuri/pen-driver/releases/latest">Download for Mac</a>
+        <a class="btn btn-quiet" href="https://github.com/kemuri/pen-driver">Source on GitHub</a>
+      </div>
+      <p class="req">macOS 15 or later. Apple silicon and Intel. Free.</p>
+    </div>
+    <div class="hero-mobile" aria-hidden="true">
+      <div class="mini"><canvas data-step="0" data-live="1"></canvas></div>
+      <p class="hint-m">The live preview from the app, enlarged. Touch it to move the pen.</p>
+    </div>
+  </div>
+
+  <div class="steps" id="story-steps">
+    <article class="step" data-step="1">
+      <div class="mini" aria-hidden="true"><canvas data-step="1"></canvas></div>
+      <div class="step-text">
+        <p class="num"><b>1</b>of 9</p>
+        <h2>Map the tablet to one display.</h2>
+        <p class="body">Send the whole surface to your main display, or to any one display you pick. The active area takes that screen’s shape.</p>
+      </div>
+    </article>
+    <article class="step" data-step="2">
+      <div class="mini" aria-hidden="true"><canvas data-step="2"></canvas></div>
+      <div class="step-text">
+        <p class="num"><b>2</b>of 9</p>
+        <h2>Or to all of them at once.</h2>
+        <p class="body">Every display shares the tablet. Arrange them for the pen the way your desk is laid out, without touching the macOS arrangement.</p>
+      </div>
+    </article>
+    <article class="step" data-step="3">
+      <div class="mini" aria-hidden="true"><canvas data-step="3"></canvas></div>
+      <div class="step-text">
+        <p class="num"><b>3</b>of 9</p>
+        <h2>Keep proportions.</h2>
+        <p class="body">The active area takes the shape of your screens, so a circle drawn on the tablet stays round on screen.</p>
+      </div>
+    </article>
+    <article class="step" data-step="4">
+      <div class="mini" aria-hidden="true"><canvas data-step="4"></canvas></div>
+      <div class="step-text">
+        <p class="num"><b>4</b>of 9</p>
+        <h2>Or fill the tablet.</h2>
+        <p class="body">Use every millimetre of the surface. The screens stretch to fit it, and so do the shapes you draw.</p>
+      </div>
+    </article>
+    <article class="step" data-step="5">
+      <div class="mini" aria-hidden="true"><canvas data-step="5"></canvas></div>
+      <div class="step-text">
+        <p class="num"><b>5</b>of 9</p>
+        <h2>Or draw your own area.</h2>
+        <p class="body">Drag its edges and corners until it covers the part of the tablet your hand actually uses.</p>
+      </div>
+    </article>
+    <article class="step" data-step="6">
+      <div class="mini" aria-hidden="true"><canvas data-step="6"></canvas></div>
+      <div class="step-text">
+        <p class="num"><b>6</b>of 9</p>
+        <h2>Left-handed turns it around.</h2>
+        <p class="body">Rotate the tablet so the keys sit on the right. The mapping turns with it, so up is still up.</p>
+      </div>
+    </article>
+    <article class="step" data-step="7">
+      <div class="mini" aria-hidden="true"><canvas data-step="7"></canvas></div>
+      <div class="step-text">
+        <p class="num"><b>7</b>of 9</p>
+        <h2>Taps stay taps.</h2>
+        <p class="body">After the tip touches down, the pointer holds still until the pen clearly moves. You set how far, from 0 to 0.6&nbsp;mm on the tablet, so double-clicks land where you aimed.</p>
+      </div>
+    </article>
+    <article class="step" data-step="8">
+      <div class="mini" aria-hidden="true"><canvas data-step="8"></canvas></div>
+      <div class="step-text">
+        <p class="num"><b>8</b>of 9</p>
+        <h2>The edge of the screen holds.</h2>
+        <p class="body">Run the pen past the edge of the area and the pointer rests on the edge of the screen, as it would with a mouse. A hidden Dock and hot corners work.</p>
+      </div>
+    </article>
+    <article class="step" data-step="9">
+      <div class="mini" aria-hidden="true"><canvas data-step="9"></canvas></div>
+      <div class="step-text">
+        <p class="num"><b>9</b>of 9</p>
+        <h2>Press harder, and the hill rises.</h2>
+        <p class="body">Tablet mode gives drawing apps pressure, with 8192 levels on an Intuos Pro, plus tilt and the eraser end. Mouse mode is there when you only want a pointer.</p>
+      </div>
+    </article>
+  </div>
+</section>
+
+<section class="section app" aria-labelledby="app-h">
+  <div class="app-block">
+    <div class="section-head">
+      <h2 id="app-h">One small window, from the menu bar.</h2>
+      <p>Everything above lives in a single column, with the live preview at the top and plain words under every switch.</p>
+    </div>
+    <div class="shots">
+      <figure>
+        <img class="night-only" src="../../assets/app-mapping-dark.png" alt="wdrive settings window in dark appearance: the live tablet preview with two displays and the yellow pen dot, then Map to, Proportions, Display arrangement, Left-handed, Tip feel and Tap stability." width="728" height="1526" loading="lazy">
+        <img class="day-only" src="../../assets/app-mapping-light.png" alt="wdrive settings window in light appearance: the live tablet preview with two displays and the pen dot, then Map to, Proportions, Display arrangement, Left-handed, Tip feel and Tap stability." width="728" height="1526" loading="lazy">
+        <figcaption>Mapping and pen</figcaption>
+      </figure>
+      <figure class="offset">
+        <img class="night-only" src="../../assets/app-settings-dark.png" alt="wdrive general settings in dark appearance: Pen enabled, Open at login, Show in menu bar, and tablet details for a Wacom Intuos Pro M with 8192 pressure levels." width="728" height="1526" loading="lazy">
+        <img class="day-only" src="../../assets/app-settings-light.png" alt="wdrive general settings in light appearance: Pen enabled, Open at login, Show in menu bar, and tablet details for a Wacom Intuos Pro M with 8192 pressure levels." width="728" height="1526" loading="lazy">
+        <figcaption>The app and your tablet</figcaption>
+      </figure>
+    </div>
+  </div>
+  <div class="app-block">
+    <div class="section-head">
+      <h2>The dots are yours to tune.</h2>
+      <p>Spacing, size, brightness, how the hill rises. Switch to contour-line terrain, or press <kbd>Space</kbd> to open the preview full screen on every display. It only runs while the window is in front.</p>
+    </div>
+    <div class="shots">
+      <figure>
+        <img src="../../assets/app-tuning-dark.png" alt="The Dots tuning panel: a dot grid header, then sliders for spacing, dot size, brightness and how often a bigger dot appears." width="680" height="1280" loading="lazy">
+        <figcaption>Tune the dots</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="section box" aria-labelledby="box-h">
+  <div class="box-inner">
+    <div>
+      <h2 id="box-h">Also in the box.</h2>
+      <p class="box-intro">The rest of what wdrive does, in a sentence each.</p>
+    </div>
+    <dl>
+      <div><dt>Pen buttons and eraser</dt><dd>Map each one to what you use.</dd></div>
+      <div><dt>Tip feel</dt><dd>Choose how hard to press before it clicks.</dd></div>
+      <div><dt>Modifier keys</dt><dd>⌘-click, ⇧-click and ⌥-drag work, read from the keyboard itself.</dd></div>
+      <div><dt>Your old settings</dt><dd>OpenTabletDriver settings are imported on first run.</dd></div>
+      <div><dt>Menu bar</dt><dd>wdrive lives there, and the icon can be hidden.</dd></div>
+      <div><dt>Light and dark</dt><dd>The app follows either appearance.</dd></div>
+      <div><dt>No per-model tables</dt><dd>wdrive reads the tablet’s own HID report descriptor to understand it.</dd></div>
+      <div><dt>Tested hardware</dt><dd>Developed and tested on a Wacom Intuos Pro M. XP-Pen support follows the same standard and hasn’t been tested on hardware yet.</dd></div>
+      <div><dt>Signed and notarized</dt><dd>Signed with a Developer ID and notarized by Apple.</dd></div>
+      <div><dt>Arrange for the tablet</dt><dd>Lay out displays for the pen without changing how macOS arranges them.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="section source" aria-labelledby="src-h">
+  <div class="source-inner">
+    <h2 id="src-h">Open source, down to the thread that moves your pointer.</h2>
+    <div>
+      <p><strong>wdrive is written in Swift, with SwiftUI, AppKit and Metal.</strong> One real-time thread reads each pen report from the tablet, decodes it and moves the pointer in the same step. There are no queues and no thread hops in between, so a busy Mac doesn’t add lag.</p>
+      <p>That is the whole driver. Read it, build it, or send a fix.</p>
+      <ul class="nots" aria-label="What wdrive leaves out">
+        <li>No Electron</li><li>No background services</li><li>No kernel extension</li><li>No account</li><li>No telemetry</li>
+      </ul>
+      <a class="btn btn-quiet" href="https://github.com/kemuri/pen-driver">Read the source on GitHub</a>
+    </div>
+  </div>
+</section>
+
+<section class="section end" aria-labelledby="end-h">
+  <h2 id="end-h">Plug in the tablet. Open wdrive. Draw.</h2>
+  <p class="sub">A fast, native driver and companion app, with all the features and none of the bloat.</p>
+  <div class="actions">
+    <a class="btn btn-primary" href="https://github.com/kemuri/pen-driver/releases/latest">Download for Mac</a>
+    <a class="btn btn-quiet" href="https://github.com/kemuri/pen-driver">Source on GitHub</a>
+  </div>
+  <p class="req">macOS 15 or later. Apple silicon and Intel. Free.</p>
+</section>
+</main>
+
+<footer>
+  <a class="brand" href="#top"><img src="../../assets/icon.png" alt="" width="22" height="22"><span>wdrive</span></a>
+  <nav aria-label="Footer">
+    <a href="https://github.com/kemuri/pen-driver/releases/latest">Download for Mac</a>
+    <a href="https://github.com/kemuri/pen-driver">GitHub</a>
+  </nav>
+</footer>
+
+<script>
+(() => {
+  'use strict';
+  const root = document.documentElement;
+  const rmq = matchMedia('(prefers-reduced-motion: reduce)');
+  let RM = rmq.matches;
+  const ASPECT = 1.54;
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  const smooth = t => t * t * (3 - 2 * t);
+
+  /* ---------- colours ---------- */
+  const C = {};
+  function hex(h) { h = h.replace('#', ''); return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); }
+  function readColors() {
+    const cs = getComputedStyle(root);
+    for (const k of ['paper', 'ink', 'accent', 'surface', 'screen']) C[k] = cs.getPropertyValue('--' + k).trim();
+    C.inkR = hex(C.ink); C.accR = hex(C.accent);
+    C.dark = root.dataset.theme !== 'light';
+    C.mono = cs.getPropertyValue('--mono');
+  }
+  const ink = a => `rgba(${C.inkR[0]},${C.inkR[1]},${C.inkR[2]},${a})`;
+  const acc = a => `rgba(${C.accR[0]},${C.accR[1]},${C.accR[2]},${a})`;
+
+  /* ---------- the setup being shown ---------- */
+  // Desktop-space displays: a 2560x1440 main display and a laptop to its right.
+  const D = [
+    { x: 0, y: 0, w: 2560, h: 1440 },
+    { x: 2560, y: 458, w: 1512, h: 982 }
+  ];
+  const STEPS = [
+    { map: 'all', prop: 'keep', live: true, read: [['Map to', 'All displays'], ['Proportions', 'Displays']] },
+    { map: 'one', prop: 'keep', live: true, read: [['Map to', 'Main display'], ['Proportions', 'Displays']] },
+    { map: 'all', prop: 'keep', live: true, read: [['Map to', 'All displays'], ['Display arrangement', 'For the tablet']] },
+    { map: 'all', prop: 'keep', live: true, ring: 1, read: [['Proportions', 'Displays']], note: 'A circle stays a circle.' },
+    { map: 'all', prop: 'fill', live: true, ring: 1, read: [['Proportions', 'Fill']], note: 'The same circle, stretched.' },
+    { map: 'all', prop: 'custom', script: 'drag', handles: 1, read: [['Proportions', 'Custom']], note: 'Drag any edge or corner.' },
+    { map: 'all', prop: 'keep', live: true, lh: 1, read: [['Left-handed', 'On']], note: 'Keys on the right.' },
+    { map: 'all', prop: 'keep', script: 'tap', read: [['Tap stability', '0.20 mm']], note: 'Circle shown enlarged.' },
+    { map: 'all', prop: 'keep', script: 'edge', read: [['Past the area', 'Pointer rests on the edge']] },
+    { map: 'all', prop: 'keep', script: 'pressure', read: 'pressure' }
+  ];
+
+  /* ---------- tablet renderer ---------- */
+  const instances = [];
+  let raf = 0, lastT = 0;
+  function kick() { if (!raf) raf = requestAnimationFrame(loop); }
+  function loop(now) {
+    raf = 0;
+    const dt = lastT ? Math.min(.05, (now - lastT) / 1000) : 1 / 60;
+    lastT = now;
+    let more = false;
+    for (const T of instances) {
+      if (!T.visible || !T.c.offsetParent || !T.W) { T.dirty = true; continue; }
+      if (T.dirty || T.busy) { T.dirty = false; T.busy = T.frame(now, dt); more = more || T.busy; }
+    }
+    if (more) raf = requestAnimationFrame(loop); else lastT = 0;
+  }
+
+  class Tablet {
+    constructor(canvas, step, live, mini) {
+      this.c = canvas; this.ctx = canvas.getContext('2d');
+      this.step = step; this.live = live; this.mini = mini;
+      this.visible = true; this.dirty = true; this.busy = false;
+      this.t0 = performance.now();
+      this.hills = []; this.press = null; this.pointerIn = false; this.pointer = null;
+      this.pen = null; this.restLock = null; this.dock = 0;
+      this.cur = null; this.W = 0;
+      this.onScript = null;
+      instances.push(this);
+      this.resize();
+      new ResizeObserver(() => { this.resize(); kick(); }).observe(canvas);
+      if (live) this.bindPointer(canvas.parentElement);
+    }
+    resize() {
+      const w = this.c.clientWidth, h = this.c.clientHeight;
+      if (!w || !h) return;
+      if (w === this.W && h === this.H) return;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      this.c.width = Math.round(w * dpr); this.c.height = Math.round(h * dpr);
+      this.dpr = dpr;
+      const oldW = this.W;
+      this.W = w; this.H = h;
+      this.r = Math.max(10, w * .042);
+      this.kw = w * .085; this.m = w * .04;
+      this.zx = this.kw + this.m * .6; this.zy = this.m;
+      this.zw = w - this.zx - this.m; this.zh = h - 2 * this.m;
+      this.g = this.mini ? Math.max(5.2, w / 62) : 7;
+      this.buildDots();
+      if (!this.cur) this.cur = this.targets(STEPS[this.step]);
+      if (this.pen && oldW) { this.pen.x *= w / oldW; this.pen.y *= w / oldW; }
+      this.restLock = null; this.hills = [];
+      this.dirty = true;
+    }
+    buildDots() {
+      const { W, H, g, kw, r } = this;
+      const pad = g * 1.1;
+      const nx = Math.floor((W / 2 - pad) / g), ny = Math.floor((H / 2 - pad) / g);
+      const pts = [];
+      const left = -W / 2 + kw;
+      for (let j = -ny; j <= ny; j++) {
+        for (let i = -nx; i <= nx; i++) {
+          const x = i * g, y = j * g;
+          if (x < left) continue;
+          // stay inside the rounded corners
+          const cx = W / 2 - r, cy = H / 2 - r;
+          const ax = Math.abs(x), ay = Math.abs(y);
+          if (ax > cx && ay > cy && Math.hypot(ax - cx, ay - cy) > r - pad) continue;
+          pts.push(x, y, (i % 5 === 0 && j % 5 === 0) ? 1 : 0);
+        }
+      }
+      this.dots = new Float32Array(pts);
+    }
+    targets(def, custom) {
+      const inc = def.map === 'one' ? [1, 0] : [1, 1];
+      let bx = Infinity, by = Infinity, bx2 = -Infinity, by2 = -Infinity;
+      D.forEach((d, i) => { if (inc[i]) { bx = Math.min(bx, d.x); by = Math.min(by, d.y); bx2 = Math.max(bx2, d.x + d.w); by2 = Math.max(by2, d.y + d.h); } });
+      const bw = bx2 - bx, bh = by2 - by;
+      let ax = 0, ay = 0, aw = 1, ah = 1;
+      if (def.prop === 'keep') {
+        const A = bw / bh, Z = (this.zw || 1.5) / (this.zh || 1);
+        if (A > Z) { ah = Z / A; } else { aw = A / Z; }
+        ax = (1 - aw) / 2; ay = (1 - ah) / 2;
+      } else if (def.prop === 'custom') {
+        const c = custom || { x: .1, y: .14, w: .74, h: .72 };
+        ax = c.x; ay = c.y; aw = c.w; ah = c.h;
+      }
+      const t = { ax, ay, aw, ah, lh: def.lh || 0, ring: def.ring || 0, handles: def.handles || 0 };
+      D.forEach((d, i) => {
+        t['x' + i] = ax + (d.x - bx) / bw * aw;
+        t['y' + i] = ay + (d.y - by) / bh * ah;
+        t['w' + i] = d.w / bw * aw;
+        t['h' + i] = d.h / bh * ah;
+        t['a' + i] = inc[i];
+      });
+      return t;
+    }
+    setStep(n) {
+      if (n === this.step) return;
+      this.step = n; this.t0 = performance.now(); this.restLock = null;
+      this.dirty = true; kick();
+    }
+    bindPointer(el) {
+      const local = e => {
+        const b = this.c.getBoundingClientRect();
+        return { x: (e.clientX - b.left) * this.W / b.width, y: (e.clientY - b.top) * this.H / b.height };
+      };
+      const isLive = () => STEPS[this.step].live;
+      el.addEventListener('pointermove', e => {
+        if (!isLive()) return;
+        this.pointerIn = true; this.pointer = local(e);
+        if (this.press && e.pointerType === 'pen') this.press.p = e.pressure;
+        this.dirty = true; kick();
+      });
+      el.addEventListener('pointerenter', e => { if (isLive()) { this.pointerIn = true; this.pointer = local(e); this.dirty = true; kick(); } });
+      el.addEventListener('pointerleave', () => {
+        if (this.pointerIn && this.pen) this.restLock = { x: this.pen.x, y: this.pen.y };
+        this.pointerIn = false; this.release();
+      });
+      el.addEventListener('pointerdown', e => {
+        if (!isLive()) return;
+        this.pointerIn = true; this.pointer = local(e);
+        this.press = { start: performance.now(), p: e.pointerType === 'pen' ? e.pressure : null, a: 0 };
+        this.dirty = true; kick();
+      });
+      const up = () => this.release();
+      el.addEventListener('pointerup', up);
+      el.addEventListener('pointercancel', () => { this.release(); if (this.pen) this.restLock = { x: this.pen.x, y: this.pen.y }; this.pointerIn = false; });
+    }
+    release() {
+      if (this.press && this.pen) this.hills.push({ x: this.pen.x, y: this.pen.y, a: this.press.a });
+      this.press = null; this.dirty = true; kick();
+    }
+    // Layout in px from the animated normalised state
+    geo() {
+      const c = this.cur, W = this.W;
+      const e = smooth(clamp(c.lh));
+      const ex = lerp(this.zx, W - this.zx - this.zw, e);
+      const P = (nx, ny) => [ex + nx * this.zw, this.zy + ny * this.zh];
+      const fade = Math.pow(Math.cos(c.lh * Math.PI), 2);
+      const [ax, ay] = P(c.ax, c.ay);
+      const area = { x: ax, y: ay, w: c.aw * this.zw, h: c.ah * this.zh };
+      const disp = D.map((d, i) => {
+        const [x, y] = P(c['x' + i], c['y' + i]);
+        return { x, y, w: c['w' + i] * this.zw, h: c['h' + i] * this.zh, a: c['a' + i] * fade };
+      });
+      return { area, disp, fade, P };
+    }
+    frame(now, dt) {
+      const def = STEPS[this.step];
+      const t = (now - this.t0) / 1000;
+      const scripted = !!def.script;
+      let custom = null;
+      if (def.script === 'drag') {
+        const ph = RM ? 1.5 : t;
+        const s = .5 - .5 * Math.cos(ph * Math.PI * 2 / 6);
+        custom = { x: .1, y: .12, w: .62 + .2 * s, h: .6 + .2 * s };
+      }
+      const tg = this.targets(def, custom);
+      const k = RM ? 1 : 1 - Math.exp(-dt * 7), kl = RM ? 1 : 1 - Math.exp(-dt * 3.2);
+      let diff = 0;
+      for (const key in tg) {
+        const d = tg[key] - this.cur[key];
+        if (Math.abs(d) < 2e-4) this.cur[key] = tg[key];
+        else { this.cur[key] += d * (key === 'lh' ? kl : k); diff = Math.max(diff, Math.abs(d)); }
+      }
+      const G = this.geo();
+      const d0 = G.disp[0];
+
+      // pen, scripts
+      const S = { ghost: null, down: false, circle: 0, dock: 0, trail: null, pressure: 0, stroke: 0 };
+      let pen;
+      if (def.script === 'tap') pen = this.scriptTap(RM ? 1.3 : t, d0, S);
+      else if (def.script === 'edge') pen = this.scriptEdge(RM ? 2.6 : t, d0, G, S);
+      else if (def.script === 'pressure') pen = this.scriptPressure(RM ? 2.5 : t, G, S);
+      else if (def.script === 'drag') { const a = G.area; pen = { x: a.x + a.w, y: a.y + a.h }; S.down = true; }
+
+      if (!pen) {
+        if (this.live && this.pointerIn && this.pointer && def.live) {
+          pen = { x: clamp(this.pointer.x, 0, this.W), y: clamp(this.pointer.y, 0, this.H) };
+        } else {
+          const rest = this.restLock || { x: d0.x + d0.w * .62, y: d0.y + d0.h * .6 };
+          if (!this.pen) this.pen = (this.live && !this.mini && !RM) ? { x: this.W * .93, y: this.H * .86 } : { x: rest.x, y: rest.y };
+          const kp = RM ? 1 : 1 - Math.exp(-dt * 3.4);
+          pen = { x: lerp(this.pen.x, rest.x, kp), y: lerp(this.pen.y, rest.y, kp) };
+          if (Math.hypot(rest.x - pen.x, rest.y - pen.y) < .05) pen = { x: rest.x, y: rest.y };
+        }
+      }
+      const moved = !this.pen || Math.hypot(pen.x - this.pen.x, pen.y - this.pen.y) > .02;
+      this.pen = pen;
+
+      // dock
+      const kd = RM ? 1 : 1 - Math.exp(-dt * 9);
+      const dPrev = this.dock;
+      this.dock += (S.dock - this.dock) * kd;
+      if (Math.abs(S.dock - this.dock) < .002) this.dock = S.dock;
+
+      // press: held hill
+      let held = 0;
+      if (this.press) {
+        const ramp = Math.min(1, (now - this.press.start) / 650);
+        const target = this.press.p != null ? .25 + this.press.p * 1.35 : .25 + ramp * 1.1;
+        this.press.a = target; held = target;
+      }
+      if (def.script === 'pressure') held = S.pressure * 1.15;
+            // fading hills
+      const decay = Math.exp(-dt / .75);
+      for (const h of this.hills) h.a *= decay;
+      this.hills = this.hills.filter(h => h.a > .01);
+      if (def.script === 'pressure' && !RM && S.pressure > .05) {
+        this.spawnT = (this.spawnT || 0) + dt;
+        if (this.spawnT > .09) { this.spawnT = 0; this.hills.push({ x: pen.x, y: pen.y, a: S.pressure * .8 }); }
+        if (this.hills.length > 22) this.hills.shift();
+      }
+
+      this.draw(G, S, held);
+      if (this.onScript) this.onScript(S);
+      return diff > 0 || (scripted && !RM) || this.hills.length > 0 || moved || !!this.press || this.dock !== dPrev;
+    }
+    scriptTap(t, d0, S) {
+      const ph = t % 4.4;
+      const anchor = { x: d0.x + d0.w * .42, y: d0.y + d0.h * .5 };
+      const R = this.tapR();
+      const jit = p => ({ x: anchor.x + R * .5 * (Math.sin(p * 6.3) * .65 + Math.sin(p * 13.1 + 1.3) * .35), y: anchor.y + R * .5 * (Math.cos(p * 5.1 + .4) * .6 + Math.sin(p * 11.7) * .4) });
+      const dir = { x: .97, y: -.24 };
+      const end = (() => { const j = jit(2.6); return { x: j.x + dir.x * R * 5, y: j.y + dir.y * R * 5 }; })();
+      if (ph < .4) { S.circle = smooth(ph / .4); return { ...anchor }; }
+      if (ph < 2.6) { S.down = true; S.circle = 1; S.ghost = jit(ph); return { ...anchor }; }
+      if (ph < 3.7) {
+        const u = (ph - 2.6) / 1.1; const j = jit(2.6);
+        const g = { x: j.x + dir.x * u * u * R * 5, y: j.y + dir.y * u * u * R * 5 };
+        S.down = true; S.circle = 1; S.ghost = g;
+        return Math.hypot(g.x - anchor.x, g.y - anchor.y) < R ? { ...anchor } : { ...g };
+      }
+      const u = smooth((ph - 3.7) / .7);
+      S.circle = 1 - u;
+      return { x: lerp(end.x, anchor.x, u), y: lerp(end.y, anchor.y, u) };
+    }
+    tapR() { return clamp(this.W * .042, 14, 40); }
+    scriptEdge(t, d0, G, S) {
+      const ph = t % 5.4;
+      const sx = d0.x + d0.w * .5, sy = d0.y + d0.h * .45;
+      const bottom = d0.y + d0.h;
+      const zb = this.zy + this.zh;
+      const ly = bottom + (zb - bottom) * .62 + this.m * .4;
+      let x = sx, y = sy;
+      if (ph < .5) { y = sy; }
+      else if (ph < 1.9) { y = lerp(sy, ly, ease((ph - .5) / 1.4)); }
+      else if (ph < 3.7) { y = ly; x = sx + Math.sin((ph - 1.9) / 1.8 * Math.PI * 2) * d0.w * .14; }
+      else if (ph < 5) { y = lerp(ly, sy, ease((ph - 3.7) / 1.3)); }
+      const pen = { x, y };
+      const p = { x: clamp(x, d0.x + 1, d0.x + d0.w - 1), y: clamp(y, d0.y + 1, bottom - 1.5) };
+      if (Math.hypot(p.x - x, p.y - y) > .5) S.ghost = pen;
+      S.dock = y >= bottom - 2 ? 1 : 0;
+      return p;
+    }
+    pressurePath(u, G) {
+      const a = G.area;
+      return { x: a.x + a.w * (.1 + .8 * u), y: a.y + a.h * (.52 + .2 * Math.sin(u * Math.PI * 2 + .3)) };
+    }
+    pressureAt(u) { return Math.pow(Math.sin(Math.PI * u), 1.3) * (.86 + .14 * Math.sin(u * 23)); }
+    scriptPressure(t, G, S) {
+      const ph = t % 6.6;
+      const strokeEnd = 4.6;
+      const u = Math.min(1, ph / strokeEnd);
+      const pts = [];
+      const n = Math.round(150 * u);
+      for (let i = 0; i <= n; i++) { const v = i / 150; const q = this.pressurePath(v, G); q.p = this.pressureAt(v); pts.push(q); }
+      S.trail = pts;
+      S.trailA = ph < strokeEnd ? 1 : 1 - smooth((ph - strokeEnd) / 1.6);
+      if (ph < strokeEnd) {
+        S.pressure = this.pressureAt(u);
+        S.tilt = [Math.round(24 + 7 * Math.sin(ph * 1.3)), Math.round(-18 + 5 * Math.cos(ph * 1.1))];
+        return this.pressurePath(u, G);
+      }
+      // lifted, gliding back to the start
+      const w = smooth(clamp((ph - strokeEnd - .3) / 1.5));
+      const a = this.pressurePath(1, G), b = this.pressurePath(0, G);
+      S.pressure = 0; S.tilt = [24, -18];
+      return { x: lerp(a.x, b.x, w), y: lerp(a.y, b.y, w) };
+    }
+    draw(G, S, held) {
+      const { ctx, W, H, dpr } = this;
+      const c = this.cur;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+
+      // body, rotated for left-handed
+      const th = c.lh * Math.PI, co = Math.cos(th), si = Math.sin(th);
+      const sc = Math.min(W / (W * Math.abs(co) + H * Math.abs(si)), H / (W * Math.abs(si) + H * Math.abs(co)));
+      const cx = W / 2, cy = H / 2;
+      ctx.save();
+      ctx.translate(cx, cy); ctx.rotate(th); ctx.scale(sc, sc); ctx.translate(-cx, -cy);
+      ctx.beginPath(); ctx.roundRect(0, 0, W, H, this.r);
+      ctx.fillStyle = C.surface; ctx.fill();
+      ctx.lineWidth = 1; ctx.strokeStyle = ink(C.dark ? .07 : .09); ctx.stroke();
+      // express keys and ring
+      const kx = this.kw * .56, kcy = H / 2;
+      const pw = this.kw * .44, phh = Math.max(3.5, H * .036), gap = phh * .55;
+      ctx.fillStyle = ink(C.dark ? .045 : .06); ctx.strokeStyle = ink(C.dark ? .13 : .16);
+      const ringR = this.kw * .27;
+      for (let s = -1; s <= 1; s += 2) {
+        for (let i = 0; i < 3; i++) {
+          const y = kcy + s * (ringR + gap * 2 + i * (phh + gap)) - (s < 0 ? phh : 0);
+          ctx.beginPath(); ctx.roundRect(kx - pw / 2, y, pw, phh, phh / 2.4); ctx.fill(); ctx.stroke();
+        }
+      }
+      ctx.beginPath(); ctx.arc(kx, kcy, ringR, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(kx, kcy, ringR * .45, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      // active-area corner marks
+      ctx.strokeStyle = ink(C.dark ? .28 : .3); ctx.lineWidth = 1.2;
+      const L = Math.max(5, W * .012), zx = this.zx, zy = this.zy, zw = this.zw, zh = this.zh;
+      ctx.beginPath();
+      [[zx, zy, 1, 1], [zx + zw, zy, -1, 1], [zx, zy + zh, 1, -1], [zx + zw, zy + zh, -1, -1]].forEach(([x, y, dx, dy]) => {
+        ctx.moveTo(x + dx * L, y); ctx.lineTo(x, y); ctx.lineTo(x, y + dy * L);
+      });
+      ctx.stroke();
+      ctx.restore();
+
+      // displays
+      const rad = d => Math.min(8, d.w * .035, d.h * .05);
+      G.disp.forEach((d, i) => {
+        if (d.a < .01) return;
+        ctx.save();
+        ctx.globalAlpha = d.a;
+        ctx.beginPath(); ctx.roundRect(d.x + 1.5, d.y + 1.5, d.w - 3, d.h - 3, rad(d));
+        ctx.fillStyle = C.screen; ctx.fill();
+        ctx.strokeStyle = ink(C.dark ? .07 : .1); ctx.lineWidth = 1; ctx.stroke();
+        ctx.clip();
+        if (i === 0) {
+          ctx.fillStyle = ink(C.dark ? .06 : .07);
+          ctx.fillRect(d.x, d.y, d.w, Math.max(2.5, d.h * .04));
+          if (this.dock > .005) {
+            const dw = d.w * .34, dh = Math.max(5, d.h * .07);
+            const y = d.y + d.h - 1.5 - (dh + Math.max(3, d.h * .025)) * ease(this.dock);
+            ctx.beginPath(); ctx.roundRect(d.x + (d.w - dw) / 2, y, dw, dh, dh * .35);
+            ctx.fillStyle = ink(C.dark ? .16 : .14); ctx.fill();
+          }
+        }
+        ctx.restore();
+      });
+
+      // the round mark: a circle in screen space, drawn on the preview
+      if (c.ring > .01 && G.disp[0].a > .01) {
+        const d = G.disp[0], R0 = 1440 * .3;
+        ctx.beginPath();
+        ctx.ellipse(d.x + d.w * .5, d.y + d.h * .54, R0 * d.w / 2560, R0 * d.h / 1440, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = ink(.5 * c.ring * d.a); ctx.lineWidth = 1.4; ctx.stroke();
+      }
+
+      // dots
+      this.drawDots(co, si, sc, held);
+
+      // custom area outline and handles
+      if (c.handles > .01) {
+        const a = G.area;
+        ctx.save(); ctx.globalAlpha = c.handles;
+        ctx.setLineDash([4, 4]); ctx.strokeStyle = ink(.5); ctx.lineWidth = 1;
+        ctx.strokeRect(a.x + .5, a.y + .5, a.w - 1, a.h - 1); ctx.setLineDash([]);
+        const hs = clamp(W * .011, 5, 9);
+        const hp = [[0, 0], [.5, 0], [1, 0], [0, .5], [1, .5], [0, 1], [.5, 1], [1, 1]];
+        for (const [u, v] of hp) {
+          const x = a.x + a.w * u, y = a.y + a.h * v;
+          ctx.beginPath(); ctx.roundRect(x - hs / 2, y - hs / 2, hs, hs, 2);
+          ctx.fillStyle = C.surface; ctx.fill(); ctx.strokeStyle = ink(.75); ctx.lineWidth = 1.2; ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // pressure stroke
+      if (S.trail && S.trail.length > 1 && S.trailA > 0) {
+        ctx.lineCap = 'round'; ctx.strokeStyle = ink(.82 * S.trailA);
+        for (let i = 1; i < S.trail.length; i++) {
+          const p0 = S.trail[i - 1], p1 = S.trail[i];
+          ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y);
+          ctx.lineWidth = .6 + p1.p * clamp(W * .0075, 2.5, 7); ctx.stroke();
+        }
+      }
+
+      const pen = this.pen;
+      const pr = clamp(W * .0058, 3.2, 6);
+      // tap stability circle
+      if (S.circle > .01) {
+        const R = this.tapR();
+        const anchor = this.step === 7 ? (() => { const d0 = G.disp[0]; return { x: d0.x + d0.w * .42, y: d0.y + d0.h * .5 }; })() : pen;
+        ctx.beginPath(); ctx.arc(anchor.x, anchor.y, R, 0, Math.PI * 2);
+        ctx.strokeStyle = ink(.6 * S.circle); ctx.lineWidth = 1; ctx.stroke();
+        const fs = clamp(W * .014, 9.5, 12.5);
+        ctx.font = `500 ${fs}px ${C.mono}`;
+        ctx.fillStyle = ink(.75 * S.circle); ctx.textBaseline = 'middle';
+        ctx.fillText('0.20 mm', anchor.x + R + 8, anchor.y - R * .7);
+      }
+      // where the pen tip physically is, when it differs from the pointer
+      if (S.ghost) {
+        if (this.step === 8) {
+          ctx.setLineDash([3, 3]); ctx.strokeStyle = ink(.45); ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(S.ghost.x, S.ghost.y); ctx.lineTo(pen.x, pen.y); ctx.stroke(); ctx.setLineDash([]);
+        }
+        ctx.beginPath(); ctx.arc(S.ghost.x, S.ghost.y, pr * (this.step === 7 ? .75 : 1.25), 0, Math.PI * 2);
+        ctx.strokeStyle = ink(.8); ctx.lineWidth = 1.3; ctx.stroke();
+      }
+      // the pen
+      ctx.beginPath(); ctx.arc(pen.x, pen.y, pr * 2.7, 0, Math.PI * 2); ctx.fillStyle = acc(C.dark ? .14 : .18); ctx.fill();
+      ctx.beginPath(); ctx.arc(pen.x, pen.y, pr, 0, Math.PI * 2); ctx.fillStyle = C.accent; ctx.fill();
+    }
+    drawDots(co, si, sc, held) {
+      const { ctx, W, H, dots, g } = this;
+      const cx = W / 2, cy = H / 2;
+      const pen = this.pen;
+      const sb = W * .03, sb2 = 2 * sb * sb, cutB = 9 * sb * sb;
+      const sh = W * .065, sh2 = 2 * sh * sh, cutH = 9 * sh * sh;
+      const scr = STEPS[this.step].script;
+      const bumpA = scr === 'tap' ? .3 : (this.pointerIn || scr ? .7 : .55);
+      const hills = this.hills;
+      const minS = this.mini ? .95 : 1.1, majS = this.mini ? 1.5 : 1.75;
+      const baseMin = C.dark ? .27 : .3, baseMaj = C.dark ? .58 : .6;
+      const lift = g * .85;
+      const pMin = new Path2D(), pMaj = new Path2D();
+      const up = [];
+      for (let i = 0; i < dots.length; i += 3) {
+        const lx = dots[i], ly = dots[i + 1], maj = dots[i + 2];
+        const x = cx + (lx * co - ly * si) * sc, y = cy + (lx * si + ly * co) * sc;
+        let h = 0;
+        const dx = x - pen.x, dy = y - pen.y, d2 = dx * dx + dy * dy;
+        if (d2 < cutB) h += bumpA * Math.exp(-d2 / sb2);
+        if (held > 0 && d2 < cutH) h += held * Math.exp(-d2 / sh2);
+        for (let k = 0; k < hills.length; k++) {
+          const hl = hills[k], ex = x - hl.x, ey = y - hl.y, e2 = ex * ex + ey * ey;
+          if (e2 < cutH) h += hl.a * Math.exp(-e2 / sh2);
+        }
+        if (h < .02) {
+          if (maj) { pMaj.moveTo(x + majS / 2, y); pMaj.arc(x, y, majS / 2, 0, 6.2832); }
+          else pMin.rect(x - minS / 2, y - minS / 2, minS, minS);
+        } else up.push(x, y, h, maj);
+      }
+      ctx.fillStyle = ink(baseMin); ctx.fill(pMin);
+      ctx.fillStyle = ink(baseMaj); ctx.fill(pMaj);
+      const ir = C.inkR, ar = C.accR;
+      for (let i = 0; i < up.length; i += 4) {
+        const x = up[i], h = up[i + 2], maj = up[i + 3];
+        const hc = Math.min(h, 1.8);
+        const y = up[i + 1] - hc * lift;
+        const s = (maj ? majS : minS) * (1 + hc * 1.15);
+        const a = Math.min(1, (maj ? baseMaj : baseMin) + hc * .55);
+        const tt = Math.min(.8, hc * .42);
+        ctx.fillStyle = `rgba(${ir[0] + (ar[0] - ir[0]) * tt | 0},${ir[1] + (ar[1] - ir[1]) * tt | 0},${ir[2] + (ar[2] - ir[2]) * tt | 0},${a})`;
+        ctx.beginPath(); ctx.arc(x, y, s / 2, 0, 6.2832); ctx.fill();
+      }
+    }
+  }
+
+  /* ---------- theme ---------- */
+  const themeBtn = document.getElementById('theme');
+  function syncThemeBtn() {
+    const dark = root.dataset.theme !== 'light';
+    themeBtn.setAttribute('aria-label', dark ? 'Switch to day appearance' : 'Switch to night appearance');
+  }
+  themeBtn.addEventListener('click', () => {
+    root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
+    try { localStorage.setItem('wdrive-theme', root.dataset.theme); } catch (e) {}
+    syncThemeBtn(); readColors();
+    instances.forEach(T => T.dirty = true); kick();
+  });
+  readColors(); syncThemeBtn();
+
+  /* ---------- instances ---------- */
+  const rig = document.getElementById('rig');
+  const main = new Tablet(document.getElementById('main-canvas'), 0, true, false);
+  document.querySelectorAll('.mini canvas').forEach(cv => new Tablet(cv, +cv.dataset.step, cv.dataset.live === '1', true));
+
+  const io = new IntersectionObserver(entries => {
+    for (const en of entries) {
+      const T = instances.find(x => x.c === en.target);
+      if (T) { T.visible = en.isIntersecting; if (T.visible) { T.dirty = true; kick(); } }
+    }
+  }, { rootMargin: '80px' });
+  instances.forEach(T => io.observe(T.c));
+
+  /* ---------- readout under the pinned tablet ---------- */
+  const readout = document.getElementById('readout');
+  let presRefs = null, lastRead = 0;
+  function renderReadout(n) {
+    const def = STEPS[n];
+    presRefs = null;
+    if (def.read === 'pressure') {
+      readout.innerHTML = '<span class="chip"><span class="k">Mode</span><span class="v">Tablet</span></span>' +
+        '<span class="chip"><span class="k">Pressure</span><span class="bar"><i></i></span><span class="v mono" data-p>0</span></span>' +
+        '<span class="chip"><span class="k">Tilt</span><span class="v mono" data-t>+24° −18°</span></span>';
+      presRefs = { bar: readout.querySelector('.bar i'), p: readout.querySelector('[data-p]'), t: readout.querySelector('[data-t]') };
+      return;
+    }
+    readout.innerHTML = def.read.map(([k, v]) => `<span class="chip"><span class="k">${k}</span><span class="v">${v}</span></span>`).join('') +
+      (def.note ? `<span class="note">${def.note}</span>` : '');
+  }
+  const sign = v => (v >= 0 ? '+' : '−') + Math.abs(v);
+  main.onScript = S => {
+    if (!presRefs) return;
+    const now = performance.now();
+    if (now - lastRead < 70) return;
+    lastRead = now;
+    presRefs.bar.style.width = (S.pressure * 100).toFixed(1) + '%';
+    presRefs.p.textContent = String(Math.round(S.pressure * 8191));
+    if (S.tilt) presRefs.t.textContent = `${sign(S.tilt[0])}° ${sign(S.tilt[1])}°`;
+  };
+
+  /* ---------- pinned layout and scroll story (desktop) ---------- */
+  const desktopQ = matchMedia('(min-width: 960px)');
+  const hint = document.getElementById('hint');
+  const heroText = document.querySelector('.hero-text');
+  const stepEls = [...document.querySelectorAll('.step')];
+  let L = null, current = -1;
+
+  function layout() {
+    if (!desktopQ.matches) { L = null; return; }
+    const vw = document.documentElement.clientWidth, vh = window.innerHeight;
+    const gut = 56;
+    const heroTop = heroText.offsetTop + heroText.offsetHeight + 34;
+    const availH = Math.max(240, vh - heroTop - 58);
+    const Wh = Math.min(availH * ASPECT, vw - 2 * gut, 1100);
+    const hx = (vw - Wh) / 2, hy = heroTop;
+    const col = Math.min(430, vw * .33);
+    const sx0 = gut + col + 64, avW = vw - sx0 - gut;
+    const Ws = Math.min(avW, (vh - 170) * ASPECT, 1020);
+    const Hs = Ws / ASPECT;
+    const sx = sx0 + (avW - Ws) / 2, sy = Math.max(24, (vh - Hs) / 2 - 22);
+    const B = Math.max(Wh, Ws);
+    rig.style.width = B + 'px'; rig.style.height = (B / ASPECT) + 'px';
+    hint.style.left = hx + 'px'; hint.style.width = Wh + 'px'; hint.style.top = (hy + Wh / ASPECT + 16) + 'px';
+    readout.style.left = sx + 'px'; readout.style.width = Ws + 'px'; readout.style.top = (sy + Hs + 18) + 'px';
+    L = { vh, hx, hy, sx, sy, Wh, Ws, B };
+    main.resize();
+    onScroll();
+  }
+  function setCurrent(n) {
+    if (n === current) return;
+    current = n;
+    stepEls.forEach(el => el.classList.toggle('is-active', +el.dataset.step === n));
+    main.setStep(n);
+    renderReadout(n);
+    rig.classList.toggle('is-live', !!STEPS[n].live);
+  }
+  let scrollQueued = false;
+  function onScroll() {
+    scrollQueued = false;
+    if (!L) return;
+    const p = clamp(window.scrollY / (L.vh * .8));
+    const e = RM ? (p > .5 ? 1 : 0) : ease(p);
+    const x = lerp(L.hx, L.sx, e), y = lerp(L.hy, L.sy, e), s = lerp(L.Wh, L.Ws, e) / L.B;
+    rig.style.transform = `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) scale(${s.toFixed(4)})`;
+    hint.style.opacity = clamp(1 - p * 2.2).toFixed(3);
+    readout.style.opacity = clamp((p - .55) * 2.5).toFixed(3);
+    let n = 0;
+    // a step takes over once the middle of its text passes three quarters of the way up the window
+    for (const el of stepEls) if (el.getBoundingClientRect().top + el.offsetHeight * .5 < L.vh * .75) n = +el.dataset.step;
+    setCurrent(n);
+  }
+  window.addEventListener('scroll', () => { if (!scrollQueued) { scrollQueued = true; requestAnimationFrame(onScroll); } }, { passive: true });
+  window.addEventListener('resize', layout);
+  desktopQ.addEventListener('change', layout);
+  rmq.addEventListener('change', () => { RM = rmq.matches; instances.forEach(T => T.dirty = true); kick(); });
+
+  renderReadout(0);
+  rig.classList.add('is-live');
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);
+  layout();
+  kick();
+})();
+</script>
+</body>
+</html>

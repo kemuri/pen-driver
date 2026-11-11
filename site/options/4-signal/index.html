@@ -1,0 +1,1007 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wdrive: a native pen tablet driver for macOS</title>
+<meta name="description" content="wdrive is a free, open source, native macOS driver for Wacom and XP-Pen tablets. One real-time thread from pen to pointer.">
+<link rel="icon" href="../../assets/icon.png">
+<script>
+  (function () {
+    try {
+      var q = /[?&]theme=(light|dark)/.exec(location.search);
+      var t = q ? q[1] : localStorage.getItem('wdrive-theme');
+      if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&family=Martian+Mono:wdth,wght@75..112.5,300..500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #0F0C07;
+    --panel: #17130D;
+    --ink: #DCD8D2;
+    --ink-rgb: 220, 216, 210;
+    --accent: #FFCD28;
+    --accent-rgb: 255, 205, 40;
+    --on-accent: #1A1408;
+    --muted: rgba(220, 216, 210, .62);
+    --faint: rgba(220, 216, 210, .38);
+    --line: rgba(220, 216, 210, .13);
+    --line-strong: rgba(220, 216, 210, .24);
+    --sans: "Instrument Sans", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+    --mono: "Martian Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    --wrap: 1240px;
+    --gutter: clamp(20px, 4vw, 56px);
+    color-scheme: dark;
+  }
+  [data-theme="light"] {
+    --paper: #F5F2EC;
+    --panel: #ECE8E0;
+    --ink: #26221C;
+    --ink-rgb: 38, 34, 28;
+    --accent: #E39A00;
+    --accent-rgb: 227, 154, 0;
+    --on-accent: #1E1910;
+    --muted: rgba(38, 34, 28, .68);
+    --faint: rgba(38, 34, 28, .45);
+    --line: rgba(38, 34, 28, .12);
+    --line-strong: rgba(38, 34, 28, .24);
+    color-scheme: light;
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; scroll-padding-top: 24px; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 18px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  img { display: block; max-width: 100%; height: auto; }
+  a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: .2em; text-decoration-color: var(--faint); }
+  a:hover { text-decoration-color: currentColor; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+  ::selection { background: rgba(var(--accent-rgb), .35); }
+  .wrap { max-width: calc(var(--wrap) + 2 * var(--gutter)); margin-left: auto; margin-right: auto; padding-left: var(--gutter); padding-right: var(--gutter); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  code, kbd, .mono { font-family: var(--mono); font-stretch: 87.5%; }
+
+  /* header */
+  .top { display: flex; align-items: center; gap: 28px; padding-top: 22px; padding-bottom: 22px; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 600; font-size: 19px; letter-spacing: -.01em; }
+  .brand img { width: 30px; height: 30px; }
+  .top nav { display: flex; gap: 26px; margin-left: auto; font-size: 15px; }
+  .top nav a { text-decoration: none; color: var(--muted); }
+  .top nav a:hover { color: var(--ink); }
+  .theme {
+    appearance: none; border: 1px solid var(--line-strong); background: transparent; color: var(--ink);
+    width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+  }
+  .theme:hover { border-color: var(--ink); }
+  .theme svg { width: 16px; height: 16px; }
+  .theme .sun { display: none; }
+  [data-theme="light"] .theme .sun { display: block; }
+  [data-theme="light"] .theme .moon { display: none; }
+
+  /* buttons */
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 10px; height: 50px; padding: 0 22px;
+    border-radius: 12px; font: 600 16px/1 var(--sans); text-decoration: none; white-space: nowrap;
+  }
+  .btn svg { width: 18px; height: 18px; flex: none; }
+  .btn-primary { background: var(--accent); color: var(--on-accent); }
+  .btn-primary:hover { filter: brightness(1.06); }
+  .btn-ghost { border: 1px solid var(--line-strong); color: var(--ink); }
+  .btn-ghost:hover { border-color: var(--ink); }
+  .req { margin: 16px 0 0; font-size: 14px; color: var(--muted); }
+
+  /* hero */
+  .hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(32px, 5vw, 80px); align-items: center; padding-top: clamp(40px, 7vw, 104px); padding-bottom: clamp(16px, 3vw, 40px); }
+  h1 {
+    margin: 0 0 28px; font-weight: 600; font-size: clamp(46px, 6.1vw, 90px); line-height: .98;
+    letter-spacing: -.04em; font-stretch: 92%;
+  }
+  .lede { margin: 0 0 36px; font-size: clamp(18px, 1.45vw, 21px); line-height: 1.5; color: var(--muted); max-width: 33em; }
+  .lede strong { color: var(--ink); font-weight: 600; }
+
+  .pad { margin: 0; }
+  .pad-frame {
+    position: relative; aspect-ratio: 224 / 148; border-radius: 18px; background: var(--panel);
+    box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; touch-action: pan-y; cursor: crosshair;
+  }
+  .pad-frame canvas, .diagram canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .pad figcaption { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-top: 14px; font-size: 14px; color: var(--muted); }
+  .readout { font-family: var(--mono); font-stretch: 87.5%; font-size: 12px; color: var(--faint); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .readout b { font-weight: 400; color: var(--muted); }
+
+  /* sections */
+  section { padding-top: clamp(80px, 10vw, 150px); }
+  h2 { margin: 0 0 20px; font-weight: 600; font-size: clamp(34px, 4vw, 56px); line-height: 1.02; letter-spacing: -.035em; font-stretch: 92%; max-width: 15em; }
+  .intro { margin: 0; max-width: 36em; color: var(--muted); font-size: clamp(18px, 1.4vw, 20px); }
+  .intro + .intro { margin-top: 1em; }
+
+  /* diagram */
+  .diagram {
+    position: relative; margin-top: clamp(40px, 5vw, 64px); height: 440px; border-radius: 20px;
+    background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; touch-action: pan-y;
+  }
+  .labels { position: absolute; inset: 0; pointer-events: none; }
+  .lbl { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 15px; font-weight: 600; letter-spacing: -.005em; line-height: 1.2; }
+  .lbl.c { transform: translate(-50%, 0); text-align: center; }
+  .lbl.r { transform: translate(0, -50%); }
+  .lbl.l { transform: translate(-100%, -50%); text-align: right; }
+  .lbl.alt { color: var(--faint); font-weight: 500; }
+  .lbl.tag { font-family: var(--mono); font-stretch: 87.5%; font-size: 12px; font-weight: 400; color: var(--muted); }
+  .lbl.tag.alt { color: var(--faint); }
+  .steps { list-style: none; counter-reset: s; margin: 32px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; }
+  .steps li { counter-increment: s; font-size: 16px; color: var(--muted); line-height: 1.5; }
+  .steps li::before { content: counter(s); display: block; font-family: var(--mono); font-stretch: 87.5%; font-size: 12px; color: var(--faint); margin-bottom: 10px; }
+  .steps b { display: block; color: var(--ink); font-weight: 600; font-size: 17px; margin-bottom: 4px; }
+
+  /* features */
+  .feat { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: clamp(40px, 6vw, 96px); margin-top: clamp(40px, 5vw, 64px); align-items: start; }
+  .flist { list-style: none; margin: 0; padding: 0; columns: 2; column-gap: clamp(32px, 4vw, 64px); }
+  .flist li { break-inside: avoid; padding: 0 0 22px; font-size: 16.5px; line-height: 1.5; color: var(--muted); }
+  .flist li b { color: var(--ink); font-weight: 600; }
+  kbd { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; font-stretch: normal; font-size: .85em; padding: 1px 5px; border: 1px solid var(--line-strong); border-radius: 5px; color: var(--ink); }
+  .shot { position: sticky; top: 32px; margin: 0; }
+  .shot img { width: 100%; filter: drop-shadow(0 24px 48px rgba(0,0,0,.35)); }
+  [data-theme="light"] .shot img { filter: drop-shadow(0 20px 40px rgba(60,45,20,.16)); }
+  .shot .l { display: none; }
+  [data-theme="light"] .shot .d { display: none; }
+  [data-theme="light"] .shot .l { display: block; }
+  .shot figcaption { margin-top: 14px; font-size: 14px; color: var(--muted); }
+
+  /* not in it */
+  .nots { list-style: none; margin: clamp(36px, 4vw, 56px) 0 0; padding: 0; border-top: 1px solid var(--line); }
+  .nots li { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px; align-items: baseline; padding: 20px 0; border-bottom: 1px solid var(--line); }
+  .nots .no { font-size: clamp(24px, 2.4vw, 34px); font-weight: 600; letter-spacing: -.025em; line-height: 1.15; font-stretch: 92%; }
+  .nots .no s { text-decoration-thickness: 2px; text-decoration-color: rgba(var(--accent-rgb), .9); }
+  .nots .why { color: var(--muted); font-size: 17px; }
+
+  /* source */
+  .src { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(40px, 6vw, 96px); align-items: start; }
+  .src .intro { margin-bottom: 32px; }
+  .term { margin: 0; border-radius: 16px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+  .tree { margin: 0; padding: 26px 28px; font-family: var(--mono); font-stretch: 87.5%; font-size: 13px; line-height: 1.9; overflow-x: auto; color: var(--ink); }
+  .tree .d { color: var(--faint); }
+  .tree.narrow { display: none; }
+  .tree .n { color: var(--muted); }
+  .tree .k { color: var(--accent); }
+  [data-theme="light"] .tree .k { color: #9A6400; }
+  .cmd { display: flex; align-items: center; gap: 16px; padding: 16px 16px 16px 28px; border-top: 1px solid var(--line); }
+  .cmd code { font-size: 15px; flex: 1; }
+  .cmd code::before { content: "$ "; color: var(--faint); }
+  .copy {
+    appearance: none; border: 1px solid var(--line-strong); background: transparent; color: var(--ink);
+    font: 500 14px/1 var(--sans); height: 34px; padding: 0 14px; border-radius: 9px; cursor: pointer;
+  }
+  .copy:hover { border-color: var(--ink); }
+  .src-note { margin: 16px 0 0; font-size: 15px; color: var(--muted); }
+  .src-note code { font-size: .82em; color: var(--ink); }
+
+  /* note */
+  .note { max-width: 40em; }
+  .note p { margin: 0 0 1.1em; font-size: clamp(19px, 1.6vw, 23px); line-height: 1.55; }
+  .note p:last-child { margin-bottom: 0; }
+
+  /* faq */
+  .faq { margin-top: clamp(32px, 4vw, 48px); border-top: 1px solid var(--line); max-width: 52em; }
+  .faq details { border-bottom: 1px solid var(--line); }
+  .faq summary {
+    list-style: none; cursor: pointer; padding: 22px 40px 22px 0; position: relative;
+    font-size: clamp(18px, 1.5vw, 21px); font-weight: 600; letter-spacing: -.01em;
+  }
+  .faq summary::-webkit-details-marker { display: none; }
+  .faq summary::after {
+    content: ""; position: absolute; right: 6px; top: 50%; width: 10px; height: 10px; margin-top: -7px;
+    border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(45deg); transition: transform .2s;
+  }
+  .faq details[open] summary::after { transform: rotate(-135deg); margin-top: -2px; }
+  .faq .a { padding: 0 0 24px; color: var(--muted); max-width: 40em; }
+  .faq .a p { margin: 0 0 .8em; }
+  .faq .a p:last-child { margin: 0; }
+
+  /* end */
+  .end { padding-bottom: clamp(80px, 9vw, 130px); }
+  .end h2 { max-width: 12em; }
+  .end .actions { margin-top: 36px; }
+  footer .foot { border-top: 1px solid var(--line); padding-top: 28px; padding-bottom: 40px; display: flex; flex-wrap: wrap; gap: 12px 28px; font-size: 14px; color: var(--muted); }
+  footer .grow { margin-right: auto; }
+  footer a { text-decoration: none; }
+  footer a:hover { color: var(--ink); }
+
+  @media (max-width: 1080px) {
+    .feat { grid-template-columns: minmax(0, 1fr); }
+    .shot { position: static; max-width: 340px; }
+    .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 900px) {
+    .hero { grid-template-columns: minmax(0, 1fr); }
+    .src { grid-template-columns: minmax(0, 1fr); }
+    .top nav { display: none; }
+    .top .theme { margin-left: auto; }
+  }
+  @media (max-width: 640px) {
+    body { font-size: 17px; }
+    .diagram { height: 600px; }
+    .lbl { font-size: 14px; }
+    .flist { columns: 1; }
+    .nots li { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+    .steps { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+    .tree { font-size: 11.5px; padding: 20px; }
+    .tree.wide { display: none; }
+    .tree.narrow { display: block; }
+    .cmd { padding-left: 20px; }
+    .btn { flex: 1 1 auto; justify-content: center; }
+    .readout { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .faq summary::after { transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="wrap top">
+  <a class="brand" href="#top" aria-label="wdrive home"><img src="../../assets/icon.png" alt="" width="30" height="30">wdrive</a>
+  <nav aria-label="Sections">
+    <a href="#path">How it's fast</a>
+    <a href="#inside">What's in it</a>
+    <a href="#source">Source</a>
+    <a href="#faq">FAQ</a>
+  </nav>
+  <button class="theme" type="button" id="theme" aria-label="Switch to light appearance">
+    <svg class="moon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M13.5 10.2A6 6 0 0 1 5.8 2.5a6 6 0 1 0 7.7 7.7Z"/></svg>
+    <svg class="sun" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1v1.6M8 13.4V15M1 8h1.6M13.4 8H15M3 3l1.1 1.1M11.9 11.9 13 13M3 13l1.1-1.1M11.9 4.1 13 3"/></svg>
+  </button>
+</header>
+
+<main id="top">
+  <div class="wrap hero">
+    <div>
+      <h1>One thread from pen to pointer.</h1>
+      <p class="lede">wdrive is a native macOS driver for Wacom and XP-Pen tablets. Each pen report is read, decoded and turned into pointer movement in one step, on one real-time thread, so a busy Mac doesn't add lag. <strong>All the features, none of the bloat, and the source is open.</strong></p>
+      <div class="actions">
+        <a class="btn btn-primary" href="https://github.com/kemuri/pen-driver/releases/latest">
+          <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2.5v9M5 8l4 4 4-4M3 15.5h12"/></svg>
+          Download for Mac
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/kemuri/pen-driver">Source on GitHub</a>
+      </div>
+      <p class="req">macOS 15 or later. Apple silicon and Intel. Free.</p>
+    </div>
+
+    <figure class="pad">
+      <div class="pad-frame" id="pad">
+        <canvas id="padCanvas" role="img" aria-label="An interactive dot grid, like the live preview in wdrive. Dots rise under the pointer; pressing raises a hill that fades."></canvas>
+      </div>
+      <figcaption>
+        <span>The app's live preview, in your browser. Move over it, press to raise a hill.</span>
+        <span class="readout" id="readout" aria-hidden="true"><b>x</b> – <b>y</b> – <b>pressure</b> –</span>
+      </figcaption>
+    </figure>
+  </div>
+
+  <section id="path" class="wrap" aria-labelledby="path-h">
+    <h2 id="path-h">The short way round.</h2>
+    <p class="intro">Most of what makes a pointer feel late is waiting: a report parked in a queue, handed to another thread, picked up when that thread gets around to it. wdrive skips the waiting. The thread that reads a pen report is the thread that moves the pointer, so when the Mac is busy, the pen isn't.</p>
+
+    <div class="diagram" id="diagram">
+      <canvas id="diagramCanvas" role="img" aria-label="Diagram: a pen report travels from the pen to the tablet, then through one real-time thread that reads, decodes, applies tap stability and moves the pointer, then to your screen. A fainter path through queues and thread hops is shown but not taken."></canvas>
+      <div class="labels" id="labels" aria-hidden="true"></div>
+    </div>
+
+    <ol class="steps">
+      <li><b>Read</b>The raw report comes straight off the tablet's HID interface.</li>
+      <li><b>Decode</b>Position, pressure, tilt and buttons, found with the tablet's own report descriptor. No per-model tables.</li>
+      <li><b>Tap stability</b>After touchdown the pointer holds still until the pen clearly moves, so taps stay taps.</li>
+      <li><b>Move the pointer</b>Mapped onto your displays and posted in the same step. Nothing waits.</li>
+    </ol>
+  </section>
+
+  <section id="inside" class="wrap" aria-labelledby="inside-h">
+    <h2 id="inside-h">What's in it.</h2>
+    <p class="intro">Everything you'd set on a pen tablet, in one small settings window that lives in the menu bar.</p>
+
+    <div class="feat">
+      <ul class="flist">
+        <li><b>Map to any display.</b> The main display, any one display, or all of them.</li>
+        <li><b>A live preview</b> of the tablet, its active area, the displays inside it and where the pen is.</li>
+        <li><b>Arrange displays for the tablet</b> without touching the macOS arrangement.</li>
+        <li><b>Keep proportions</b> so the area takes your screens' shape and circles stay round. Or fill the tablet, or drag a custom area by its edges and corners.</li>
+        <li><b>Tap stability.</b> After touchdown the pointer holds until the pen moves, from 0 to 0.6 mm on the tablet, so taps don't turn into tiny drags and double-clicks land.</li>
+        <li><b>Screen edges.</b> Past the edge of the area the pointer rests on the screen edge, so a hidden Dock and hot corners work as they do with a mouse.</li>
+        <li><b>Tip feel.</b> How hard you press before it clicks.</li>
+        <li><b>Pen buttons and eraser,</b> mapped to what you want.</li>
+        <li><b>Left-handed mode</b> turns the tablet around.</li>
+        <li><b>Modifier keys.</b> <kbd>⌘</kbd>-click, <kbd>⇧</kbd>-click and <kbd>⌥</kbd>-drag, read from the keyboard itself.</li>
+        <li><b>Mouse mode or tablet mode.</b> Tablet mode adds pressure (8192 levels on an Intuos Pro), tilt and the eraser end for drawing apps.</li>
+        <li><b>OpenTabletDriver settings</b> imported on first run.</li>
+        <li><b>A dot grid or contour terrain</b> that reacts to the pen. <kbd>Space</kbd> opens it full screen on every display. It only runs while the window is in front.</li>
+        <li><b>Light and dark</b> appearance.</li>
+        <li><b>A menu bar icon</b> you can hide.</li>
+        <li><b>Signed with a Developer ID</b> and notarized by Apple.</li>
+      </ul>
+      <figure class="shot">
+        <img class="d" src="../../assets/app-mapping-dark.png" alt="The wdrive settings window in dark appearance: a Wacom Intuos Pro M connected, a dot grid preview of the tablet with two displays and the yellow pen dot, mapping and pen settings." width="364" height="763" loading="lazy">
+        <img class="l" src="../../assets/app-mapping-light.png" alt="The wdrive settings window in light appearance, with the tablet preview, mapping and pen settings." width="364" height="763" loading="lazy">
+        <figcaption>The whole app. One window.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="not" class="wrap" aria-labelledby="not-h">
+    <h2 id="not-h">What's not in it.</h2>
+    <p class="intro">A driver should be the quietest thing on your Mac.</p>
+    <ul class="nots">
+      <li><span class="no">No <s>Electron</s></span><span class="why">Written in Swift, with SwiftUI, AppKit and Metal.</span></li>
+      <li><span class="no">No <s>background services</s></span><span class="why">One app in the menu bar. Quit it, and nothing of it keeps running.</span></li>
+      <li><span class="no">No <s>kernel extension</s></span><span class="why">It talks to the tablet the way macOS already offers, from an ordinary app.</span></li>
+      <li><span class="no">No <s>account</s></span><span class="why">Nothing to sign up for or sign in to.</span></li>
+      <li><span class="no">No <s>telemetry</s></span><span class="why">No analytics, no usage reports.</span></li>
+    </ul>
+  </section>
+
+  <section id="source" class="wrap src" aria-labelledby="source-h">
+    <div>
+      <h2 id="source-h">Open source, small enough to read.</h2>
+      <p class="intro">The logic that decides where your pointer goes is plain, pure Swift, kept apart from the hardware and covered by unit tests. The part that talks to the tablet and the pointer is separate and thin.</p>
+      <a class="btn btn-ghost" href="https://github.com/kemuri/pen-driver">Read it on GitHub</a>
+    </div>
+    <div>
+      <figure class="term">
+        <pre class="tree wide" aria-label="Repository layout"><span class="k">pen-driver/</span>
+├─ Sources/
+│  ├─ PenCore/                   <span class="n">pure logic, unit-tested</span>
+│  │  ├─ HIDDescriptor.swift     <span class="d">report descriptor parser</span>
+│  │  ├─ PenProcessor.swift      <span class="d">mapping, click guard</span>
+│  │  └─ DisplayArrangement.swift <span class="d">display snapping</span>
+│  └─ wdrive/                    <span class="n">HID and pointer layer,</span>
+│                                <span class="n">the settings window</span>
+├─ Tests/PenCoreTests/
+└─ build.sh</pre>
+        <pre class="tree narrow" aria-label="Repository layout"><span class="k">pen-driver/</span>
+├─ Sources/
+│  ├─ PenCore/    <span class="n">pure logic, unit-tested</span>
+│  │  ├─ HIDDescriptor.swift
+│  │  │    <span class="d">report descriptor parser</span>
+│  │  ├─ PenProcessor.swift
+│  │  │    <span class="d">mapping, click guard</span>
+│  │  └─ DisplayArrangement.swift
+│  │       <span class="d">display snapping</span>
+│  └─ wdrive/     <span class="n">HID and pointer layer,</span>
+│                 <span class="n">the settings window</span>
+├─ Tests/PenCoreTests/
+└─ build.sh</pre>
+        <div class="cmd">
+          <code id="cmd">./build.sh</code>
+          <button class="copy" type="button" id="copy">Copy</button>
+        </div>
+      </figure>
+      <p class="src-note">With Xcode installed, that builds wdrive.app and installs it to /Applications. <code>swift test</code> runs the parser, mapping, click guard and display snapping tests.</p>
+    </div>
+  </section>
+
+  <section id="why" class="wrap" aria-labelledby="why-h">
+    <h2 id="why-h">Why it exists.</h2>
+    <div class="note">
+      <p>I used OpenTabletDriver on my Mac, and it worked, until the Mac got busy. Then the cursor fell behind the pen, which is the one thing a pen can't do.</p>
+      <p>So I wrote a small native driver that does that one job directly: read the pen, move the pointer, nothing in between. Then I added the settings I actually use, and stopped there.</p>
+      <p>I develop it on a Wacom Intuos Pro M, so that's the tablet it's proven on. XP-Pen tablets follow the same standard and should work, but I haven't tried one yet. If you have one, <a href="https://github.com/kemuri/pen-driver/issues">tell me how it goes</a>.</p>
+    </div>
+  </section>
+
+  <section id="faq" class="wrap" aria-labelledby="faq-h">
+    <h2 id="faq-h">Questions.</h2>
+    <div class="faq">
+      <details>
+        <summary>Which tablets does it work with?</summary>
+        <div class="a">
+          <p>Wacom and XP-Pen pen tablets. It's developed and tested on a Wacom Intuos Pro M.</p>
+          <p>wdrive reads each tablet's own HID report descriptor instead of a list of models, so tablets that follow the standard should work. XP-Pen support follows that standard but hasn't been tested on hardware yet. Reports are welcome on GitHub.</p>
+        </div>
+      </details>
+      <details>
+        <summary>Which macOS?</summary>
+        <div class="a"><p>macOS 15 or later, on Apple silicon and Intel Macs.</p></div>
+      </details>
+      <details>
+        <summary>What permissions does it ask for?</summary>
+        <div class="a">
+          <p>Two. Input Monitoring, to read the tablet, and Accessibility, to move the pointer. macOS asks the first time you open it; you'll find both in System Settings under Privacy &amp; Security.</p>
+        </div>
+      </details>
+      <details>
+        <summary>Is it free?</summary>
+        <div class="a"><p>Yes. It's free and open source, with no account and nothing to unlock.</p></div>
+      </details>
+      <details>
+        <summary>How do I switch from OpenTabletDriver?</summary>
+        <div class="a">
+          <p>Quit OpenTabletDriver, then open wdrive. Your existing OpenTabletDriver settings are imported on first run: pen buttons, tip feel, left-handed mode and the display you mapped to. The settings window offers a button to quit OpenTabletDriver if it's still running.</p>
+        </div>
+      </details>
+      <details>
+        <summary>Will my drawing app get pressure and tilt?</summary>
+        <div class="a"><p>Yes, in tablet mode. It adds pressure, tilt and the eraser end. Mouse mode moves the pointer only, which some games prefer.</p></div>
+      </details>
+    </div>
+  </section>
+
+  <section class="wrap end" aria-labelledby="end-h">
+    <h2 id="end-h">Get the pointer back under the pen.</h2>
+    <div class="actions">
+      <a class="btn btn-primary" href="https://github.com/kemuri/pen-driver/releases/latest">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2.5v9M5 8l4 4 4-4M3 15.5h12"/></svg>
+        Download for Mac
+      </a>
+      <a class="btn btn-ghost" href="https://github.com/kemuri/pen-driver">Source on GitHub</a>
+    </div>
+    <p class="req">macOS 15 or later. Apple silicon and Intel. Free.</p>
+  </section>
+</main>
+
+<footer class="wrap"><div class="foot">
+  <span class="grow">wdrive, a native driver for pen tablets on macOS.</span>
+  <a href="https://github.com/kemuri/pen-driver">GitHub</a>
+  <a href="https://github.com/kemuri/pen-driver/releases/latest">Releases</a>
+  <a href="https://github.com/kemuri/pen-driver/issues">Issues</a>
+</div></footer>
+
+<script>
+(function () {
+  'use strict';
+  var root = document.documentElement;
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var fields = [];
+
+  /* ---------- theme ---------- */
+  var themeBtn = document.getElementById('theme');
+  function syncThemeButton() {
+    var light = root.getAttribute('data-theme') === 'light';
+    themeBtn.setAttribute('aria-label', light ? 'Switch to dark appearance' : 'Switch to light appearance');
+  }
+  syncThemeButton();
+  themeBtn.addEventListener('click', function () {
+    var next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+    root.setAttribute('data-theme', next);
+    try { localStorage.setItem('wdrive-theme', next); } catch (e) {}
+    syncThemeButton();
+    fields.forEach(function (f) { f.readTheme(); f.wake(); });
+  });
+
+  /* ---------- copy ---------- */
+  var copyBtn = document.getElementById('copy');
+  copyBtn.addEventListener('click', function () {
+    var text = document.getElementById('cmd').textContent;
+    var done = function () { copyBtn.textContent = 'Copied'; setTimeout(function () { copyBtn.textContent = 'Copy'; }, 1600); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () {});
+  });
+
+  function rgb(name) {
+    var v = getComputedStyle(root).getPropertyValue(name).trim().split(',');
+    return [parseFloat(v[0]), parseFloat(v[1]), parseFloat(v[2])];
+  }
+
+  /* ---------- dot field ---------- */
+  // One canvas of quiet dots. Every fifth dot (both ways) is bigger and brighter.
+  // Sources lift nearby dots into a bump, grow them and tint them toward the accent.
+  function Field(canvas, opts) {
+    this.c = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.sp = opts.spacing || 7;
+    this.overlay = opts.overlay || null;      // function (ctx, now, field)
+    this.extra = opts.sources || null;        // function (now) -> [{x,y,s,h,k}]
+    this.continuous = opts.continuous || function () { return false; };
+    this.onLayout = opts.onLayout || null;
+    this.ptr = { x: 0, y: 0, tx: 0, ty: 0, on: false, a: 0, pressure: 0, down: false };
+    this.hills = [];
+    this.visible = false;
+    this.raf = 0;
+    this.last = 0;
+    this.frame = this.frame.bind(this);
+    this.readTheme();
+    this.resize();
+    var self = this;
+    new ResizeObserver(function () { self.resize(); self.wake(); }).observe(canvas.parentNode);
+    new IntersectionObserver(function (es) {
+      self.visible = es[0].isIntersecting;
+      if (self.visible) self.wake();
+    }, { rootMargin: '80px' }).observe(canvas);
+    fields.push(this);
+  }
+  Field.prototype.readTheme = function () {
+    this.ink = rgb('--ink-rgb');
+    this.acc = rgb('--accent-rgb');
+    this.light = root.getAttribute('data-theme') === 'light';
+    this.levels = [];
+    for (var i = 0; i <= 16; i++) {
+      var k = i / 16, m = Math.pow(k, 1.1);
+      var r = Math.round(this.ink[0] + (this.acc[0] - this.ink[0]) * m);
+      var g = Math.round(this.ink[1] + (this.acc[1] - this.ink[1]) * m);
+      var b = Math.round(this.ink[2] + (this.acc[2] - this.ink[2]) * m);
+      var a = (this.light ? 0.30 : 0.26) + 0.7 * k;
+      this.levels.push('rgba(' + r + ',' + g + ',' + b + ',' + a.toFixed(3) + ')');
+    }
+  };
+  Field.prototype.resize = function () {
+    var w = this.c.clientWidth, h = this.c.clientHeight;
+    if (!w || !h) return;
+    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.w = w; this.h = h;
+    this.c.width = Math.round(w * this.dpr);
+    this.c.height = Math.round(h * this.dpr);
+    var sp = this.sp;
+    this.cols = Math.floor((w - 4) / sp) + 1;
+    this.rows = Math.floor((h - 4) / sp) + 1;
+    this.ox = (w - (this.cols - 1) * sp) / 2;
+    this.oy = (h - (this.rows - 1) * sp) / 2;
+    // align the major lattice so it reads centred
+    this.mi = Math.floor((this.cols - 1) / 2) % 5;
+    this.mj = Math.floor((this.rows - 1) / 2) % 5;
+    this.hgt = new Float32Array(this.cols * this.rows);
+    this.int = new Float32Array(this.cols * this.rows);
+    if (this.onLayout) this.onLayout(w, h);
+  };
+  Field.prototype.wake = function () {
+    if (!this.raf && this.visible) this.raf = requestAnimationFrame(this.frame);
+  };
+  Field.prototype.splat = function (s) {
+    var sp = this.sp, cols = this.cols, rows = this.rows, R = s.s * 3;
+    var i0 = Math.max(0, Math.floor((s.x - R - this.ox) / sp)), i1 = Math.min(cols - 1, Math.ceil((s.x + R - this.ox) / sp));
+    var j0 = Math.max(0, Math.floor((s.y - R - this.oy) / sp)), j1 = Math.min(rows - 1, Math.ceil((s.y + R - this.oy) / sp));
+    var inv = 1 / (2 * s.s * s.s), any = false;
+    for (var j = j0; j <= j1; j++) {
+      var dy = this.oy + j * sp - s.y;
+      for (var i = i0; i <= i1; i++) {
+        var dx = this.ox + i * sp - s.x, d2 = dx * dx + dy * dy;
+        if (d2 > R * R) continue;
+        var g = Math.exp(-d2 * inv), idx = j * cols + i;
+        this.hgt[idx] += s.h * g;
+        this.int[idx] += s.k * g;
+        any = true;
+      }
+    }
+    return any;
+  };
+  Field.prototype.frame = function (now) {
+    this.raf = 0;
+    if (!this.w) return;
+    var dt = this.last ? Math.min(64, now - this.last) : 16;
+    this.last = now;
+    var p = this.ptr, rm = reduce.matches, busy = false;
+
+    // pointer bump eases in and out, and follows with a little lag
+    var target = p.on ? 1 : 0;
+    if (rm) { p.a = target; p.x = p.tx; p.y = p.ty; }
+    else {
+      p.a += (target - p.a) * Math.min(1, dt / 90);
+      var f = Math.min(1, dt / 40);
+      p.x += (p.tx - p.x) * f; p.y += (p.ty - p.y) * f;
+      if (Math.abs(target - p.a) > 0.005 || Math.abs(p.tx - p.x) > 0.3 || Math.abs(p.ty - p.y) > 0.3) busy = true;
+    }
+
+    var srcs = [];
+    if (p.a > 0.005) srcs.push({ x: p.x, y: p.y, s: 16, h: 7 * p.a, k: 0.95 * p.a });
+    for (var n = this.hills.length - 1; n >= 0; n--) {
+      var hl = this.hills[n];
+      if (hl.rest) {
+        // a still hill shown before anyone touches the pad; costs nothing once drawn
+      } else if (hl.down) {
+        // grows with pressure (or with time held, for a mouse)
+        hl.p = hl.pen ? Math.max(hl.p, p.pressure) : Math.min(1, hl.p + dt / 900);
+        hl.x += (p.tx - hl.x) * 0.25; hl.y += (p.ty - hl.y) * 0.25;
+        hl.amp = rm ? hl.p : hl.amp + (hl.p - hl.amp) * Math.min(1, dt / 120);
+        busy = true;
+      } else {
+        if (rm) { this.hills.splice(n, 1); continue; }
+        hl.amp *= Math.pow(0.5, dt / 520);
+        if (hl.amp < 0.01) { this.hills.splice(n, 1); continue; }
+        busy = true;
+      }
+      srcs.push({ x: hl.x, y: hl.y, s: 26 + 22 * hl.amp, h: 26 * hl.amp, k: Math.min(1, 1.2 * hl.amp) });
+    }
+    if (this.extra) srcs = srcs.concat(this.extra(now));
+
+    this.hgt.fill(0); this.int.fill(0);
+    for (var q = 0; q < srcs.length; q++) this.splat(srcs[q]);
+    this.draw(now);
+
+    if (busy || this.continuous()) this.wake();
+    else this.last = 0;
+  };
+  Field.prototype.draw = function (now) {
+    var ctx = this.ctx, d = this.dpr, sp = this.sp, cols = this.cols, rows = this.rows;
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+    ctx.clearRect(0, 0, this.w, this.h);
+    var minor = 1.1, major = 2.0;
+    var lit = [];
+    // quiet dots in two batched paths
+    var light = this.light;
+    var baseMinor = 'rgba(' + this.ink.join(',') + ',' + (light ? 0.20 : 0.17) + ')';
+    var baseMajor = 'rgba(' + this.ink.join(',') + ',' + (light ? 0.42 : 0.40) + ')';
+    ctx.beginPath();
+    var majors = [];
+    for (var j = 0; j < rows; j++) {
+      var y = this.oy + j * sp, mj = (j % 5) === this.mj;
+      for (var i = 0; i < cols; i++) {
+        var idx = j * cols + i;
+        var isMajor = mj && (i % 5) === this.mi;
+        if (this.int[idx] > 0.03 || this.hgt[idx] > 0.4) { lit.push(idx, isMajor ? 1 : 0); continue; }
+        var x = this.ox + i * sp;
+        if (isMajor) majors.push(x, y);
+        else ctx.rect(x - minor / 2, y - minor / 2, minor, minor);
+      }
+    }
+    ctx.fillStyle = baseMinor; ctx.fill();
+    ctx.beginPath();
+    for (var m = 0; m < majors.length; m += 2) ctx.rect(majors[m] - major / 2, majors[m + 1] - major / 2, major, major);
+    ctx.fillStyle = baseMajor; ctx.fill();
+
+    // lifted dots, bucketed by intensity
+    if (lit.length) {
+      var buckets = [];
+      for (var b = 0; b <= 16; b++) buckets.push([]);
+      for (var l = 0; l < lit.length; l += 2) {
+        var id = lit[l], k = Math.min(1, this.int[id]);
+        buckets[Math.round(k * 16)].push(id, lit[l + 1]);
+      }
+      for (var bb = 0; bb <= 16; bb++) {
+        var arr = buckets[bb];
+        if (!arr.length) continue;
+        var kk = bb / 16;
+        ctx.beginPath();
+        for (var e = 0; e < arr.length; e += 2) {
+          var id2 = arr[e], mj2 = arr[e + 1];
+          var ii = id2 % cols, jj = (id2 - ii) / cols;
+          var s = (mj2 ? major : minor) * (1 + 1.5 * kk) + (mj2 ? 0.6 : 0.3) * kk;
+          var px = this.ox + ii * sp, py = this.oy + jj * sp - this.hgt[id2];
+          ctx.rect(px - s / 2, py - s / 2, s, s);
+        }
+        ctx.fillStyle = this.levels[bb];
+        ctx.fill();
+      }
+    }
+    if (this.overlay) this.overlay(ctx, now, this);
+  };
+  Field.prototype.bindPointer = function (el, opts) {
+    var self = this, p = this.ptr, onMove = (opts && opts.onMove) || null;
+    function local(e) {
+      var r = self.c.getBoundingClientRect();
+      p.tx = e.clientX - r.left; p.ty = e.clientY - r.top;
+      if (!p.on) { p.x = p.tx; p.y = p.ty; }
+    }
+    el.addEventListener('pointermove', function (e) {
+      local(e); p.on = true;
+      p.pressure = e.pointerType === 'pen' ? e.pressure : p.pressure;
+      if (onMove) onMove(e, self);
+      self.wake();
+    });
+    el.addEventListener('pointerenter', function (e) { local(e); p.on = true; self.wake(); });
+    el.addEventListener('pointerleave', function () { p.on = false; release(); self.wake(); });
+    el.addEventListener('pointerdown', function (e) {
+      local(e); p.on = true;
+      var pen = e.pointerType === 'pen';
+      p.pressure = pen ? e.pressure : 0;
+      self.hills.push({ x: p.tx, y: p.ty, p: pen ? e.pressure : 0.35, amp: 0, down: true, pen: pen });
+      if (onMove) onMove(e, self);
+      self.wake();
+    });
+    function release() { self.hills.forEach(function (h) { h.down = false; }); }
+    el.addEventListener('pointerup', function (e) { release(); if (e.pointerType === 'touch') p.on = false; if (onMove) onMove(e, self); self.wake(); });
+    el.addEventListener('pointercancel', function () { release(); p.on = false; self.wake(); });
+  };
+
+  /* ---------- hero pad ---------- */
+  var pad = document.getElementById('pad');
+  var readout = document.getElementById('readout');
+  var hero = new Field(document.getElementById('padCanvas'), { spacing: 7 });
+  hero.bindPointer(pad, {
+    onMove: function (e, f) {
+      var u = Math.max(0, Math.min(1, f.ptr.tx / f.w)), v = Math.max(0, Math.min(1, f.ptr.ty / f.h));
+      var pr = e.type === 'pointerup' ? 0 : (e.pointerType === 'pen' ? e.pressure : (e.buttons ? 0.5 : 0));
+      var tilt = e.pointerType === 'pen' && (e.tiltX || e.tiltY)
+        ? ' <b>tilt</b> ' + (e.tiltX >= 0 ? '+' : '') + e.tiltX + '° ' + (e.tiltY >= 0 ? '+' : '') + e.tiltY + '°' : '';
+      readout.innerHTML = '<b>x</b> ' + u.toFixed(2) + ' <b>y</b> ' + v.toFixed(2) + ' <b>pressure</b> ' + pr.toFixed(2) + tilt;
+    }
+  });
+  // A quiet resting bump so the first frame shows what the grid does.
+  hero.ptr.tx = hero.ptr.x = hero.w * 0.62; hero.ptr.ty = hero.ptr.y = hero.h * 0.56;
+  hero.hills.push({ x: hero.w * 0.62, y: hero.h * 0.56, p: 0.55, amp: 0.55, down: false, pen: false });
+  hero.ptr.a = 0;
+  var restDot = true;
+  var heroOverlay = function (ctx, now, f) {
+    // the pen: one yellow dot where the pointer is
+    var x, y, a;
+    if (f.ptr.a > 0.02) { x = f.ptr.x; y = f.ptr.y - 7 * f.ptr.a; a = f.ptr.a; restDot = false; }
+    else if (restDot) { x = f.w * 0.62; y = f.h * 0.56 - 14; a = 1; }
+    else return;
+    ctx.beginPath();
+    ctx.arc(x, y, 4.2, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(' + f.acc.join(',') + ',' + a + ')';
+    ctx.fill();
+  };
+  hero.overlay = heroOverlay;
+  // keep the resting hill instead of letting it fade before anyone sees it
+  var resting = hero.hills[0];
+  resting.rest = true;
+  hero.onLayout = function (w, h) { if (resting.rest) { resting.x = w * 0.62; resting.y = h * 0.56; } };
+  function wakeUp() { resting.rest = false; hero.wake(); }
+  pad.addEventListener('pointerenter', wakeUp, { once: true });
+  pad.addEventListener('pointerdown', wakeUp, { once: true });
+
+  /* ---------- the path diagram ---------- */
+  var dEl = document.getElementById('diagram');
+  var labelsEl = document.getElementById('labels');
+  var G = null; // geometry
+
+  function polyLen(pts) {
+    var L = [0];
+    for (var i = 1; i < pts.length; i++) L.push(L[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    return L;
+  }
+  function at(pts, L, d) {
+    d = Math.max(0, Math.min(L[L.length - 1], d));
+    for (var i = 1; i < pts.length; i++) {
+      if (d <= L[i]) {
+        var t = (d - L[i - 1]) / ((L[i] - L[i - 1]) || 1);
+        return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t];
+      }
+    }
+    return pts[pts.length - 1].slice();
+  }
+  function snap(v, f) { return Math.round((v - f.ox) / f.sp) * f.sp + f.ox; }
+  function snapY(v, f) { return Math.round((v - f.oy) / f.sp) * f.sp + f.oy; }
+
+  function layout(w, h, f) {
+    var vertical = w < 640, g = { vertical: vertical, w: w, h: h };
+    var main = [], alt = [], box;
+    if (!vertical) {
+      var ym = snapY(h * 0.34, f), ya = snapY(h * 0.76, f);
+      var X = function (r) { return snap(w * r, f); };
+      g.nodes = [
+        { x: X(0.065), y: ym, t: 'Pen', kind: 'end' },
+        { x: X(0.17), y: ym, t: 'Tablet', kind: 'end' },
+        { x: X(0.32), y: ym, t: 'Read', kind: 'step' },
+        { x: X(0.45), y: ym, t: 'Decode', kind: 'step' },
+        { x: X(0.58), y: ym, t: 'Tap stability', kind: 'step' },
+        { x: X(0.71), y: ym, t: 'Move the pointer', kind: 'step' },
+        { x: X(0.9), y: ym, t: 'Your screen', kind: 'screen' }
+      ];
+      g.alts = [
+        { x: X(0.32), y: ya, t: 'Queue' },
+        { x: X(0.45), y: ya, t: 'Another thread' },
+        { x: X(0.58), y: ya, t: 'Queue' },
+        { x: X(0.71), y: ya, t: 'Main thread' }
+      ];
+      box = { x: X(0.255), y: ym - 70, w: X(0.785) - X(0.255), h: 128 };
+      g.altPts = [[g.nodes[1].x, ym], [g.nodes[1].x, ya]].concat(g.alts.map(function (a) { return [a.x, a.y]; })).concat([[g.nodes[6].x, ya], [g.nodes[6].x, ym]]);
+      g.labels = g.nodes.map(function (n) { return { x: n.x, y: n.y + 18, t: n.t, cls: 'c' }; })
+        .concat(g.alts.map(function (a) { return { x: a.x, y: a.y + 16, t: a.t, cls: 'c alt' }; }))
+        .concat([
+          { x: box.x + 16, y: box.y + 14, t: 'one real-time thread', cls: 'tag' },
+          { x: g.nodes[1].x + 16, y: ya - 32, t: 'not taken: queues and thread hops', cls: 'tag alt' }
+        ]);
+    } else {
+      var xm = snap(30, f), xa = snap(w - 30, f);
+      var Y = function (r) { return snapY(h * r, f); };
+      g.nodes = [
+        { x: xm, y: Y(0.05), t: 'Pen', kind: 'end' },
+        { x: xm, y: Y(0.16), t: 'Tablet', kind: 'end' },
+        { x: xm, y: Y(0.33), t: 'Read', kind: 'step' },
+        { x: xm, y: Y(0.45), t: 'Decode', kind: 'step' },
+        { x: xm, y: Y(0.57), t: 'Tap stability', kind: 'step' },
+        { x: xm, y: Y(0.69), t: 'Move the pointer', kind: 'step' },
+        { x: xm, y: Y(0.9), t: 'Your screen', kind: 'screen' }
+      ];
+      g.alts = [
+        { x: xa, y: Y(0.33), t: 'Queue' },
+        { x: xa, y: Y(0.45), t: 'Another thread' },
+        { x: xa, y: Y(0.57), t: 'Queue' },
+        { x: xa, y: Y(0.69), t: 'Main thread' }
+      ];
+      box = { x: snap(12, f), y: Y(0.235), w: snap(w * 0.56, f) - snap(12, f), h: Y(0.75) - Y(0.235) };
+      g.altPts = [[xm, g.nodes[1].y], [xa, g.nodes[1].y]].concat(g.alts.map(function (a) { return [a.x, a.y]; })).concat([[xa, g.nodes[6].y], [xm, g.nodes[6].y]]);
+      g.labels = g.nodes.map(function (n) { return { x: n.x + 18, y: n.y, t: n.t, cls: 'r' }; })
+        .concat(g.alts.map(function (a) { return { x: a.x - 16, y: a.y, t: a.t, cls: 'l alt' }; }))
+        .concat([
+          { x: xm + 18, y: box.y + 10, t: 'one real-time thread', cls: 'tag' },
+          { x: xa - 16, y: g.nodes[1].y + 24, t: 'not taken', cls: 'tag alt', extra: 'transform:translate(-100%,0)' }
+        ]);
+    }
+    g.box = box;
+    g.mainPts = g.nodes.map(function (n) { return [n.x, n.y]; });
+    g.mainL = polyLen(g.mainPts);
+    g.altL = polyLen(g.altPts);
+    // where each node sits along its path
+    g.nodeAt = g.mainL.slice();
+    g.altNodeAt = [];
+    var start = 2;
+    for (var a = 0; a < g.alts.length; a++) g.altNodeAt.push(g.altL[start + a]);
+    // timing: the yellow report runs at a steady pace; the grey one runs slower and waits at every stop
+    g.speed = (vertical ? h : w) / 1150; // px per ms
+    g.yTravel = g.mainL[g.mainL.length - 1] / g.speed;
+    g.wait = 620;
+    g.gSpeed = g.speed * 0.55;
+    var shared = g.mainL[1]; // pen to tablet is common to both
+    g.shared = shared;
+    g.gTravel = shared / g.speed + (g.altL[g.altL.length - 1]) / g.gSpeed + g.alts.length * g.wait;
+    g.yPeriod = Math.max(g.yTravel + 500, (g.gTravel + 900) / 4);
+    g.period = g.yPeriod * 4;
+
+    labelsEl.innerHTML = '';
+    g.labels.forEach(function (l) {
+      var s = document.createElement('span');
+      s.className = 'lbl ' + l.cls;
+      s.textContent = l.t;
+      s.style.left = l.x + 'px'; s.style.top = l.y + 'px';
+      if (l.extra) s.style.cssText += ';' + l.extra;
+      labelsEl.appendChild(s);
+    });
+    G = g;
+  }
+
+  // grey report position: shared leg at full speed, then the long way with waits
+  function greyPos(t) {
+    var g = G;
+    var t0 = g.shared / g.speed;
+    if (t < t0) return { p: at(g.mainPts, g.mainL, t * g.speed), wait: -1 };
+    t -= t0;
+    var dist = 0, prev = 0;
+    for (var i = 0; i <= g.altNodeAt.length; i++) {
+      var next = i < g.altNodeAt.length ? g.altNodeAt[i] : g.altL[g.altL.length - 1];
+      var leg = (next - prev) / g.gSpeed;
+      if (t < leg) return { p: at(g.altPts, g.altL, prev + t * g.gSpeed), wait: -1 };
+      t -= leg;
+      if (i < g.altNodeAt.length) {
+        if (t < g.wait) return { p: at(g.altPts, g.altL, next), wait: i };
+        t -= g.wait;
+      }
+      prev = next;
+    }
+    return null;
+  }
+
+  function roundedPath(ctx, pts, r) {
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (var i = 1; i < pts.length - 1; i++) ctx.arcTo(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], r);
+    ctx.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+  }
+
+  var yellowNow = null;
+  var diagram = new Field(document.getElementById('diagramCanvas'), {
+    spacing: 7,
+    continuous: function () { return !reduce.matches; },
+    onLayout: function (w, h) { layout(w, h, this); },
+    sources: function (now) {
+      if (!G) return [];
+      if (reduce.matches) { yellowNow = null; return []; }
+      var t = now % G.yPeriod;
+      var d = t * G.speed;
+      if (d > G.mainL[G.mainL.length - 1]) { yellowNow = { p: G.mainPts[G.mainPts.length - 1], d: G.mainL[G.mainL.length - 1], t: t }; return []; }
+      var p = at(G.mainPts, G.mainL, d);
+      yellowNow = { p: p, d: d, t: t };
+      return [{ x: p[0], y: p[1], s: 17, h: 8, k: 1 }];
+    },
+    overlay: function (ctx, now, f) {
+      if (!G) return;
+      var g = G, ink = f.ink.join(','), acc = f.acc.join(','), light = f.light;
+      var paper = light ? '245,242,236' : '23,19,13';
+
+      // thread box
+      ctx.save();
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(g.box.x, g.box.y, g.box.w, g.box.h, 14); else ctx.rect(g.box.x, g.box.y, g.box.w, g.box.h);
+      ctx.fillStyle = 'rgba(' + paper + ',' + (light ? 0.55 : 0.5) + ')';
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(' + acc + ',' + (light ? 0.55 : 0.42) + ')';
+      ctx.stroke();
+
+      // the path not taken
+      ctx.beginPath();
+      roundedPath(ctx, g.altPts, 12);
+      ctx.setLineDash([3, 5]);
+      ctx.strokeStyle = 'rgba(' + ink + ',' + (light ? 0.3 : 0.26) + ')';
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      g.alts.forEach(function (a) {
+        ctx.beginPath();
+        ctx.rect(a.x - 5, a.y - 5, 10, 10);
+        ctx.fillStyle = 'rgba(' + paper + ',1)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(' + ink + ',' + (light ? 0.36 : 0.3) + ')';
+        ctx.stroke();
+      });
+
+      // the path taken
+      ctx.beginPath();
+      roundedPath(ctx, g.mainPts, 0);
+      ctx.strokeStyle = 'rgba(' + ink + ',' + (light ? 0.55 : 0.5) + ')';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      var y = yellowNow;
+      // trail behind the yellow report
+      if (y && y.d > 0) {
+        var trail = 90;
+        for (var s = 0; s < 18; s++) {
+          var dd = y.d - (s / 18) * trail;
+          if (dd < 0) break;
+          var q = at(g.mainPts, g.mainL, dd);
+          var fade = (1 - s / 18);
+          var gone = y.d >= g.mainL[g.mainL.length - 1] ? Math.max(0, 1 - (y.t - g.yTravel) / 300) : 1;
+          ctx.beginPath();
+          ctx.arc(q[0], q[1], 2.2 * fade + 0.4, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(' + acc + ',' + (0.5 * fade * gone).toFixed(3) + ')';
+          ctx.fill();
+        }
+      }
+
+      // nodes, flashing as the report passes
+      g.nodes.forEach(function (n, i) {
+        var flash = 0;
+        if (reduce.matches) flash = 0.6;
+        else if (y && y.d >= g.nodeAt[i]) flash = Math.exp(-((y.d - g.nodeAt[i]) / g.speed + (y.d >= g.mainL[g.mainL.length - 1] ? y.t - g.yTravel : 0)) / 260);
+        ctx.beginPath();
+        if (n.kind === 'screen') {
+          if (ctx.roundRect) ctx.roundRect(n.x - 11, n.y - 8, 22, 16, 3); else ctx.rect(n.x - 11, n.y - 8, 22, 16);
+        } else if (n.kind === 'end' && i === 1) {
+          if (ctx.roundRect) ctx.roundRect(n.x - 9, n.y - 6, 18, 12, 3); else ctx.rect(n.x - 9, n.y - 6, 18, 12);
+        } else {
+          ctx.arc(n.x, n.y, 5.5, 0, Math.PI * 2);
+        }
+        ctx.fillStyle = flash > 0.02 ? 'rgba(' + acc + ',' + (0.25 + 0.75 * flash).toFixed(3) + ')' : 'rgba(' + paper + ',1)';
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = flash > 0.02 ? 'rgba(' + acc + ',1)' : 'rgba(' + ink + ',' + (light ? 0.7 : 0.65) + ')';
+        ctx.stroke();
+      });
+
+      // the grey report, taking the long way
+      if (!reduce.matches) {
+        var gp = greyPos(now % g.period);
+        if (gp) {
+          ctx.beginPath();
+          ctx.arc(gp.p[0], gp.p[1], 4, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(' + ink + ',' + (light ? 0.42 : 0.4) + ')';
+          ctx.fill();
+          if (gp.wait >= 0) {
+            ctx.beginPath();
+            ctx.arc(gp.p[0], gp.p[1], 9, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(' + ink + ',' + (light ? 0.22 : 0.18) + ')';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          }
+        }
+      }
+
+      // the yellow report
+      if (y && y.d < g.mainL[g.mainL.length - 1]) {
+        ctx.beginPath();
+        ctx.arc(y.p[0], y.p[1] - 1, 4.6, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(' + acc + ',1)';
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  });
+  diagram.bindPointer(dEl);
+  // ResizeObserver fires once on observe, but lay out now in case fonts or sizes are already settled.
+  if (diagram.w) layout(diagram.w, diagram.h, diagram);
+
+  reduce.addEventListener && reduce.addEventListener('change', function () { fields.forEach(function (f) { f.wake(); }); });
+})();
+</script>
+</body>
+</html>
