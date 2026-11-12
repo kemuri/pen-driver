@@ -1,0 +1,1286 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>wdrive: the pen tablet driver for Mac, without the bloat</title>
+<meta name="description" content="wdrive is a free, open source, native macOS driver for Wacom and XP-Pen pen tablets. All the features, none of the bloat.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230F0C07'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23FFCD28'/%3E%3C/svg%3E">
+<script>
+(function () {
+  var t = 'dark';
+  try { var s = localStorage.getItem('wdrive-theme'); if (s === 'light' || s === 'dark') t = s; } catch (e) {}
+  document.documentElement.setAttribute('data-theme', t);
+})();
+</script>
+<style>
+:root {
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", system-ui, sans-serif;
+
+  /* Night. Every tone between is the ink blended toward the paper. */
+  --paper: #0F0C07;
+  --ink: #DCD8D2;
+  --yellow: #FFCD28;
+  --marker: #6F5914;      /* the yellow, dimmed toward the paper so light ink reads on it */
+  --muted: #86827D;       /* ink 58% */
+  --soft: #1D1A15;        /* ink 7% */
+  --soft-up: #28241F;     /* ink 12% */
+  --stage: #1B1813;       /* ink 6% */
+  --stage-line: #28241F;  /* ink 12% */
+  --panel: #28241F;       /* menu bar and menu, ink 12% */
+  --panel-line: #383530;  /* ink 20% */
+  --panel-hover: #383530;
+  --win: #0F0C07;
+  --win-line: #2C2923;    /* ink 14% */
+  --card: #1B1813;        /* ink 6% */
+  --control: #28241F;     /* ink 12% */
+  --control-on: #403D38;  /* ink 24% */
+  --track-off: #34312C;
+  --track-on: #6B6862;    /* ink 45% */
+  --knob: #DCD8D2;
+  --light: #34312C;
+  --ok: #6FCB6A;
+  --ok-bg: #16241A;
+  --wordmark: #26221D;
+  --shadow-btn: 0 18px 34px -14px rgba(0, 0, 0, .7);
+  --shadow-panel: 0 28px 60px -14px rgba(0, 0, 0, .72), 0 2px 8px rgba(0, 0, 0, .3);
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --paper: #F5F2EC;
+  --ink: #26221C;
+  --yellow: #E39A00;
+  --marker: #E7A51C;
+  --muted: #686560;       /* ink 68% */
+  --soft: #E9E6E0;        /* ink 6% */
+  --soft-up: #DCD9D3;     /* ink 12% */
+  --stage: #E7E3DD;       /* ink 7% */
+  --stage-line: #DCD9D3;
+  --panel: #F5F2EC;
+  --panel-line: #DCD9D3;
+  --panel-hover: #E2DFD9;
+  --win: #F5F2EC;
+  --win-line: #D4D1CB;
+  --card: #EDEAE4;        /* ink 4% */
+  --control: #E2DFD9;     /* ink 9% */
+  --control-on: #C7C4BE;  /* ink 22% */
+  --track-off: #D4D1CB;
+  --track-on: #686560;
+  --knob: #F5F2EC;
+  --light: #D4D1CB;
+  --ok: #2A6F29;
+  --ok-bg: #DDE8D6;
+  --wordmark: #E7E3DD;
+  --shadow-btn: 0 18px 30px -14px rgba(38, 34, 28, .5);
+  --shadow-panel: 0 28px 56px -18px rgba(38, 34, 28, .36), 0 2px 6px rgba(38, 34, 28, .08);
+  color-scheme: light;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--paper); }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font);
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+}
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; }
+svg { display: block; flex: none; }
+::selection { background: var(--marker); color: var(--ink); }
+:focus { outline: none; }
+:focus-visible { outline: 2.5px solid var(--ink); outline-offset: 3px; }
+
+/* The wordmark: W D R I V E R, each letter lighter than the one before. */
+.wm { display: inline-block; white-space: nowrap; line-height: 1; }
+.wm span { letter-spacing: -.04em; }
+.wm span:nth-child(1) { font-weight: 900; font-style: italic; letter-spacing: -.116em; }
+.wm span:nth-child(2) { font-weight: 700; letter-spacing: -.0625em; }
+.wm span:nth-child(3) { font-weight: 600; }
+.wm span:nth-child(4) { font-weight: 500; }
+.wm span:nth-child(5) { font-weight: 400; }
+.wm span:nth-child(6) { font-weight: 300; }
+.wm span:nth-child(7) { font-weight: 100; letter-spacing: 0; }
+
+/* ---------- Nav ---------- */
+.nav {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 26px 32px; min-height: 112px;
+}
+.logo { display: inline-flex; padding: 8px 6px; margin: -8px -6px; border-radius: 12px; font-size: 28px; }
+.nav-links { display: flex; align-items: center; gap: 6px; }
+.nav-link, .nav-pill, .nav-icon {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  height: 60px; border-radius: 16px;
+  font-size: 18px; font-weight: 700; letter-spacing: -.01em; white-space: nowrap;
+  transition: background-color .25s ease;
+}
+.nav-link { padding: 0 20px; }
+.nav-icon { width: 60px; }
+.nav-pill { padding: 0 22px 0 20px; margin-left: 12px; background: var(--soft); }
+.nav-link:hover, .nav-icon:hover { background: var(--soft); }
+.nav-pill:hover { background: var(--soft-up); }
+.nav-icon .moon { display: none; }
+:root[data-theme="light"] .nav-icon .sun { display: none; }
+:root[data-theme="light"] .nav-icon .moon { display: block; }
+
+/* ---------- Page column ---------- */
+main { padding: 0 32px; }
+.wrap { width: min(100%, clamp(1152px, 80vw, 1280px)); margin: 0 auto; }
+
+/* ---------- Hero ---------- */
+.hero { width: 80%; margin: 80px auto 0; }
+h1 {
+  margin: 0;
+  font-size: clamp(54px, 6.667vw, 106px);
+  font-weight: 700; line-height: 1; letter-spacing: -.05em;
+  word-spacing: .03em; white-space: nowrap;
+}
+h1 mark {
+  color: inherit;
+  margin: 0 -.05em; padding: 0 .05em;
+  background: linear-gradient(to bottom, transparent 52.5%, var(--marker) 52.5%, var(--marker) 91%, transparent 91%);
+}
+.actions { display: flex; align-items: center; gap: 28px; margin-top: 48px; }
+.btn {
+  display: inline-flex; align-items: center; gap: 12px;
+  height: 60px; padding: 0 22px 0 20px; border-radius: 16px;
+  font-size: 18px; font-weight: 700; letter-spacing: -.01em; white-space: nowrap;
+  transition: background-color .25s ease, transform .25s ease, box-shadow .25s ease;
+}
+.btn-primary { background: var(--ink); color: var(--paper); box-shadow: var(--shadow-btn); }
+.btn-primary:hover { transform: translateY(-2px); }
+.btn-primary:active { transform: translateY(0); }
+.btn-soft { background: var(--soft); }
+.btn-soft:hover { background: var(--soft-up); }
+.aside {
+  display: block; margin: 0 0 0 4px;
+  font-size: 16px; font-weight: 700; line-height: 1.28; letter-spacing: -.01em;
+  color: var(--muted);
+}
+
+/* ---------- The stage: a small Mac desktop ---------- */
+.stage {
+  position: relative;
+  margin-top: 80px;
+  aspect-ratio: 2 / 1;
+  border-radius: 48px;
+  background: var(--stage);
+  box-shadow: inset 0 0 0 1px var(--stage-line);
+  -webkit-user-select: none; user-select: none;
+}
+.field {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  border-radius: inherit;
+  touch-action: pan-y;
+}
+.stage::after {            /* the hairline, over the canvas */
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 0 0 1px var(--stage-line);
+}
+@media (hover: hover) and (pointer: fine) {
+  .stage.live:not(.pen-off) .field { cursor: none; }   /* the yellow dot stands in for it */
+}
+
+.menubar {
+  position: absolute; top: 32px; right: 32px; z-index: 3;
+  display: flex; align-items: center; gap: 18px;
+  height: 48px; padding: 0 20px 0 8px; border-radius: 20px;
+  background: var(--panel); box-shadow: inset 0 0 0 1px var(--panel-line);
+  font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.status {
+  display: grid; place-items: center; width: 40px; height: 32px; margin-right: -6px; border-radius: 11px;
+  transition: background-color .15s ease;
+}
+.status:hover, .stage[data-menu="open"] .status { background: var(--panel-hover); }
+.status .pen-slash { display: none; }
+.pen-off .status .pen-on { display: none; }
+.pen-off .status .pen-slash { display: block; }
+
+.menu {
+  position: absolute; top: 96px; right: -36px; z-index: 4;
+  width: 276px; padding: 8px; border-radius: 20px;
+  background: var(--panel); box-shadow: inset 0 0 0 1px var(--panel-line), var(--shadow-panel);
+  font-size: 15px; font-weight: 500;
+  transform-origin: 80% 0;
+  transition: opacity .16s ease, transform .2s cubic-bezier(.2, .9, .3, 1.15), visibility 0s;
+}
+.stage[data-menu="closed"] .menu {
+  opacity: 0; transform: translateY(-8px) scale(.97); visibility: hidden; pointer-events: none;
+  transition: opacity .14s ease, transform .14s ease, visibility 0s .14s;
+}
+.mi {
+  display: flex; align-items: center; justify-content: space-between;
+  width: 100%; height: 36px; padding: 0 12px; border-radius: 10px;
+  text-align: left; cursor: default;
+}
+.mi:hover { background: var(--panel-hover); }
+.mi-top { height: 40px; font-weight: 700; }
+.menu hr { height: 1px; margin: 6px 12px; border: 0; background: var(--panel-line); }
+.switch {
+  position: relative; flex: none; width: 38px; height: 22px; border-radius: 11px;
+  background: var(--track-off); transition: background-color .2s ease;
+}
+.switch::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 16px; border-radius: 8px;
+  background: var(--knob); opacity: .72; transition: transform .2s cubic-bezier(.3, 1.3, .5, 1), opacity .2s ease;
+}
+[aria-checked="true"] .switch { background: var(--track-on); }
+[aria-checked="true"] .switch::after { transform: translateX(10px); opacity: 1; }
+
+.win {
+  position: absolute; left: 32px; bottom: -60px; z-index: 2;
+  width: 372px; padding: 0 14px 14px; border-radius: 24px;
+  background: var(--win); box-shadow: inset 0 0 0 1px var(--win-line), var(--shadow-panel);
+  transform-origin: 50% 100%;
+  transition: opacity .18s ease, transform .24s cubic-bezier(.2, .9, .3, 1.1), visibility 0s;
+}
+.win.is-closed {
+  opacity: 0; transform: translateY(10px) scale(.96); visibility: hidden; pointer-events: none;
+  transition: opacity .15s ease, transform .15s ease, visibility 0s .15s;
+}
+.win-bar { display: flex; align-items: center; justify-content: space-between; height: 54px; padding: 0 6px; }
+.lights { display: flex; gap: 8px; }
+.lights i, .lights button { display: block; width: 12px; height: 12px; border-radius: 50%; background: var(--light); }
+.lights button { position: relative; cursor: default; }
+.lights button::before { content: ""; position: absolute; inset: -8px; }
+.lights button::after {
+  content: ""; position: absolute; inset: 3.5px; opacity: 0;
+  background:
+    linear-gradient(45deg, transparent 42%, var(--paper) 42%, var(--paper) 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--paper) 42%, var(--paper) 58%, transparent 58%);
+}
+.lights button:hover, .lights button:focus-visible { background: var(--muted); }
+.lights button:hover::after, .lights button:focus-visible::after { opacity: 1; }
+.win-mark { display: flex; align-items: center; gap: 9px; color: var(--muted); }
+.win-mark .wm { font-size: 17px; color: var(--ink); opacity: .2; }
+.win-pill {
+  display: flex; align-items: center; gap: 8px;
+  height: 32px; margin: 0 0 8px; padding: 0 10px; border-radius: 10px;
+  background: var(--ok-bg); color: var(--ok);
+  font-size: 13px; font-weight: 600; white-space: nowrap;
+  transition: background-color .2s ease, color .2s ease;
+}
+.win-pill .ic-pause { display: none; }
+.pen-off .win-pill { background: var(--card); color: var(--muted); }
+.pen-off .win-pill .ic-ok { display: none; }
+.pen-off .win-pill .ic-pause { display: block; }
+.preview { display: block; width: 100%; height: 226px; border-radius: 12px; background: var(--card); }
+.card { margin-top: 8px; padding: 3px 12px; border-radius: 12px; background: var(--card); }
+.row { display: flex; align-items: center; justify-content: space-between; height: 46px; font-size: 15px; font-weight: 600; }
+.popup {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-width: 132px; height: 24px; padding: 0 5px 0 10px; border-radius: 7px;
+  background: var(--control); font-size: 13px; font-weight: 500; cursor: default;
+}
+.popup:hover { background: var(--control-on); }
+.seg { display: flex; padding: 0; border-radius: 7px; background: var(--control); }
+.seg button {
+  height: 24px; padding: 0 11px; border-radius: 7px;
+  font-size: 13px; font-weight: 500; cursor: default;
+  transition: background-color .15s ease;
+}
+.seg button[aria-pressed="true"] { background: var(--control-on); }
+
+/* ---------- Hint ---------- */
+.hint {
+  margin: 16px 0 0; padding: 16px; text-align: center;
+  font-size: 13px; font-weight: 700; color: var(--muted);
+}
+.hint .touch { display: none; }
+@media (hover: none) {
+  .hint .mouse { display: none; }
+  .hint .touch { display: inline; }
+}
+
+/* ---------- Features ---------- */
+.features {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 56px 12px;
+  width: min(100%, 1024px); margin: 52px auto 0; padding: 0; list-style: none;
+}
+.features li {
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+  font-size: 26px; font-weight: 600; line-height: 1.2; letter-spacing: -.025em;
+}
+.features svg {
+  width: 56px; height: 56px; margin-bottom: 18px;
+  fill: none; stroke: currentColor; stroke-width: 2.75; stroke-linecap: round; stroke-linejoin: round;
+}
+.features .solid { fill: currentColor; stroke: none; }
+.features .cover { fill: var(--paper); }
+
+/* ---------- Last call ---------- */
+.cta { display: flex; flex-direction: column; align-items: center; margin-top: 96px; }
+.req { margin: 26px 0 0; font-size: 13px; font-weight: 700; color: var(--muted); }
+
+/* ---------- Footer ---------- */
+footer { margin-top: 96px; overflow: hidden; }
+.tiles { display: flex; justify-content: center; gap: 12px; }
+.tile {
+  display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px;
+  background: var(--soft); color: var(--muted);
+  transition: background-color .25s ease, color .25s ease;
+}
+.tile:hover { background: var(--soft-up); color: var(--ink); }
+.giant {
+  display: flex; justify-content: center;
+  height: .64em; margin-top: 14px;
+  font-size: clamp(76px, 20.5vw, 262px);
+  color: var(--wordmark);
+  -webkit-mask-image: linear-gradient(to bottom, #000 22%, transparent 96%);
+  mask-image: linear-gradient(to bottom, #000 22%, transparent 96%);
+  pointer-events: none; -webkit-user-select: none; user-select: none;
+}
+
+/* ---------- One entrance ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes rise { from { opacity: 0; transform: translateY(18px); } }
+  @keyframes drop { from { opacity: 0; transform: translateY(-10px) scale(.97); } }
+  h1 { animation: rise .6s cubic-bezier(.2, .8, .2, 1) backwards; }
+  .actions { animation: rise .6s .06s cubic-bezier(.2, .8, .2, 1) backwards; }
+  .stage { animation: rise .7s .12s cubic-bezier(.2, .8, .2, 1) backwards; }
+  .win { animation: rise .55s .3s cubic-bezier(.2, .8, .2, 1) backwards; }
+  .menubar { animation: drop .4s .36s cubic-bezier(.2, .8, .2, 1) backwards; }
+  .menu { animation: drop .4s .46s cubic-bezier(.2, .8, .2, 1) backwards; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+
+/* ---------- Narrower ---------- */
+@media (max-width: 1279px) {
+  .menu { right: 20px; }
+}
+@media (max-width: 1099px) {
+  .hero { width: 100%; }
+  h1 { white-space: normal; font-size: clamp(54px, 8.6vw, 88px); }
+  .stage { aspect-ratio: auto; height: 560px; border-radius: 40px; }
+  .menubar { top: 24px; right: 24px; }
+  .menu { top: 84px; right: 24px; }
+  .win { left: 24px; }
+  .hint { margin-top: 68px; }
+}
+@media (max-width: 899px) {
+  .features { grid-template-columns: repeat(2, 1fr); width: min(100%, 620px); }
+}
+@media (max-width: 767px) {
+  .nav { padding: 14px 16px; min-height: 76px; }
+  .logo { font-size: 24px; }
+  .nav-links { gap: 8px; }
+  .nav-link, .nav-icon { width: 48px; height: 48px; padding: 0; border-radius: 14px; background: var(--soft); }
+  .nav-link span, .nav-pill { display: none; }
+  main { padding: 0 16px; }
+  .hero { margin-top: 36px; }
+  h1 { font-size: clamp(50px, 15.4vw, 72px); letter-spacing: -.055em; }
+  h1 br { display: none; }
+  .actions { flex-wrap: wrap; gap: 14px; margin-top: 36px; }
+  .aside { flex-basis: 100%; margin: 8px 0 0; }
+  .stage { height: 372px; margin-top: 56px; margin-bottom: 300px; border-radius: 32px; }
+  .menubar { top: 16px; right: 16px; height: 44px; gap: 16px; border-radius: 18px; }
+  .menu { top: 68px; right: 16px; width: min(276px, calc(100% - 32px)); }
+  .win { left: 50%; bottom: -284px; width: min(372px, calc(100% - 20px)); margin-left: max(-186px, calc(-50% + 10px)); }
+  .hint { margin-top: 0; padding: 12px 16px; }
+  .features { gap: 40px 8px; margin-top: 40px; }
+  .features li { font-size: 19px; }
+  .features svg { width: 48px; height: 48px; margin-bottom: 14px; }
+  .cta { margin-top: 72px; }
+  footer { margin-top: 72px; }
+}
+@media (max-width: 370px) {
+  .win { padding: 0 10px 10px; }
+  .card { padding: 3px 10px; }
+  .row { font-size: 13px; }
+  .seg button { padding: 0 5px; font-size: 12px; }
+  .popup { min-width: 104px; font-size: 12px; }
+  .win-pill { font-size: 12px; }
+}
+</style>
+</head>
+<body>
+
+<header class="nav">
+  <a class="logo" href="#top" aria-label="wdrive">
+    <span class="wm" aria-hidden="true"><span>W</span><span>D</span><span>R</span><span>I</span><span>V</span><span>E</span><span>R</span></span>
+  </a>
+  <nav class="nav-links" aria-label="Site">
+    <a class="nav-link" href="https://github.com/kemuri/pen-driver" aria-label="wdrive on GitHub">
+      <svg width="22" height="22" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+      <span>GitHub</span>
+    </a>
+    <button class="nav-icon" id="theme" type="button" aria-label="Switch to day appearance">
+      <svg class="sun" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>
+      <svg class="moon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.2 14.2A8.4 8.4 0 0 1 9.8 3.8a8.4 8.4 0 1 0 10.4 10.4z"/></svg>
+    </button>
+    <a class="nav-pill" href="https://github.com/kemuri/pen-driver/releases/latest">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5v11.5M6.8 10.3 12 15.5l5.2-5.2M4.5 20.5h15"/></svg>
+      Download for Mac
+    </a>
+  </nav>
+</header>
+
+<main id="top">
+  <div class="wrap">
+    <section class="hero">
+      <h1>The <mark>pen</mark> tablet driver<br> without the bloat.</h1>
+      <div class="actions">
+        <a class="btn btn-primary" href="https://github.com/kemuri/pen-driver/releases/latest">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5v11.5M6.8 10.3 12 15.5l5.2-5.2M4.5 20.5h15"/></svg>
+          Download for Mac
+        </a>
+        <a class="btn btn-soft" href="https://github.com/kemuri/pen-driver" aria-label="Open source on GitHub">
+          <svg width="22" height="22" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+          Open source
+        </a>
+        <span class="aside">All the features,<br>none of the bloat.</span>
+      </div>
+    </section>
+
+    <section class="stage" data-stage data-menu="open" aria-label="A small Mac desktop running wdrive. Over the dots, your pointer is the pen.">
+      <canvas class="field" aria-hidden="true"></canvas>
+
+      <div class="menubar">
+        <button class="status" id="status" type="button" aria-label="wdrive menu" aria-expanded="true" aria-controls="menu">
+          <svg class="pen-on" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.3-5.2L16.4 3.7a2.1 2.1 0 0 1 3 0l.9.9a2.1 2.1 0 0 1 0 3L9.2 18.7z"/><path d="M14.2 5.9l3.9 3.9"/></svg>
+          <svg class="pen-slash" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.6 9.5l5.8-5.8a2.1 2.1 0 0 1 3 0l.9.9a2.1 2.1 0 0 1 0 3l-5.8 5.8M11.5 16.4l-2.3 2.3L4 20l1.3-5.2 2.3-2.3"/><path d="M3.5 3.5l17 17"/></svg>
+        </button>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M2.8 9.6a13.4 13.4 0 0 1 18.4 0M6.3 13.2a8.4 8.4 0 0 1 11.4 0"/><circle cx="12" cy="17.6" r="1.7" fill="currentColor" stroke="none"/></svg>
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.4" width="18" height="6.6" rx="3.3" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="17.3" cy="7.7" r="1.7" fill="currentColor"/><rect x="2.1" y="12.9" width="19.8" height="7.6" rx="3.8" fill="currentColor"/><circle cx="6.3" cy="16.7" r="1.9" fill="var(--panel)"/></svg>
+        <time id="clock">Thu 10:41</time>
+      </div>
+
+      <div class="menu" id="menu" role="group" aria-label="wdrive">
+        <button class="mi mi-top" id="penSwitch" type="button" role="switch" aria-checked="true"><span>Pen enabled</span><span class="switch" aria-hidden="true"></span></button>
+        <hr>
+        <button class="mi" id="miSettings" type="button" aria-expanded="true" aria-controls="win">Settings…</button>
+        <hr>
+        <button class="mi" id="miQuit" type="button">Quit wdrive</button>
+      </div>
+
+      <div class="win" id="win" role="group" aria-label="wdrive settings">
+        <div class="win-bar">
+          <span class="lights"><button id="winClose" type="button" aria-label="Close the settings window"></button><i></i><i></i></span>
+          <span class="win-mark">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="8.6" stroke-width="3.4" stroke-dasharray="3.38 3.38"/><circle cx="12" cy="12" r="6.2" stroke-width="2"/><circle cx="12" cy="12" r="2.4" stroke-width="1.8"/></svg>
+            <span class="wm" aria-hidden="true"><span>W</span><span>D</span><span>R</span><span>I</span><span>V</span><span>E</span><span>R</span></span>
+          </span>
+        </div>
+        <p class="win-pill">
+          <svg class="ic-ok" width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="currentColor"/><path d="M4.6 8.3l2.3 2.3 4.5-4.9" fill="none" stroke="var(--ok-bg)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg class="ic-pause" width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="currentColor"/><path d="M6.2 5.2v5.6M9.8 5.2v5.6" fill="none" stroke="var(--card)" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span id="pillText">Wacom Intuos Pro M connected</span>
+        </p>
+        <canvas class="preview" aria-hidden="true"></canvas>
+        <div class="card">
+          <div class="row">
+            <span>Map to</span>
+            <button class="popup" id="mapTo" type="button" aria-label="Map to: All displays">
+              <span id="mapToText">All displays</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 9.5 12 5l4.5 4.5M7.5 14.5 12 19l4.5-4.5"/></svg>
+            </button>
+          </div>
+          <div class="row">
+            <span id="propLabel">Proportions</span>
+            <div class="seg" id="seg" role="group" aria-labelledby="propLabel">
+              <button type="button" data-mode="displays" aria-pressed="true">Displays</button>
+              <button type="button" data-mode="fill" aria-pressed="false">Fill</button>
+              <button type="button" data-mode="custom" aria-pressed="false">Custom</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <p class="hint"><span class="mouse">Psst… press and hold on the dots</span><span class="touch">Psst… touch and hold the dots</span></p>
+
+    <ul class="features">
+      <li>
+        <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="4.5" y="8" width="27" height="20" rx="5"/><rect class="cover" x="16.5" y="19.5" width="27" height="20" rx="5"/></svg>
+        Multi-display<br>mapping
+      </li>
+      <li>
+        <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="7" width="38" height="27" rx="6"/><circle cx="24" cy="20.5" r="7"/><path d="M17 42h14"/></svg>
+        Circles<br>stay round
+      </li>
+      <li>
+        <svg viewBox="0 0 48 48" aria-hidden="true"><circle class="solid" cx="24" cy="24" r="3.4"/><circle cx="24" cy="24" r="11"/><path d="M24 4.5v4.500M24 39v4.500M4.500 24H9M39 24h4.500"/></svg>
+        Taps that<br>stay taps
+      </li>
+      <li>
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M5 42h38"/><g transform="rotate(35 14 40.5)"><path d="M14 40.500l-4.500-8.500V9a3.500 3.500 0 0 1 3.500-3.500h2A3.500 3.500 0 0 1 18.500 9v23z"/></g><path d="M42 37.500a28 28 0 0 0-3.800-11"/></svg>
+        Pressure<br>and tilt
+      </li>
+      <li>
+        <svg viewBox="0 0 48 48" aria-hidden="true"><g transform="rotate(45 24 24)"><path d="M24 46l-5.500-10V6.500A4 4 0 0 1 22.500 2.500h3a4 4 0 0 1 4 4V36z"/><path d="M18.500 36h11"/><path d="M24 12v8.500" stroke-width="4"/></g></svg>
+        Mappable<br>pen buttons
+      </li>
+      <li>
+        <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="14.500" y="17" width="19" height="14" rx="3.500"/><path d="M6.500 21A18 18 0 0 1 38.700 13.600M39.500 6v8h-8M41.500 27A18 18 0 0 1 9.300 34.400M8.500 42v-8h8"/></svg>
+        Left-handed<br>mode
+      </li>
+      <li>
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M15.500 13.500 5 24l10.500 10.500M32.500 13.500 43 24 32.500 34.500M28 8l-8 32"/></svg>
+        Open<br>source
+      </li>
+      <li>
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M27.500 4 9 27.500h13L20 44l19-24H26z"/></svg>
+        Blazing fast<br>native app
+      </li>
+    </ul>
+
+    <div class="cta">
+      <a class="btn btn-primary" href="https://github.com/kemuri/pen-driver/releases/latest">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5v11.5M6.8 10.3 12 15.5l5.2-5.2M4.5 20.5h15"/></svg>
+        Download for Mac
+      </a>
+      <p class="req">Free for macOS 15 or later</p>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="tiles">
+    <a class="tile" href="https://github.com/kemuri/pen-driver" aria-label="Source on GitHub">
+      <svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+    </a>
+    <a class="tile" href="https://github.com/kemuri/pen-driver/releases" aria-label="All releases">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.500 12.400V5.500a2 2 0 0 1 2-2h6.900a2 2 0 0 1 1.400.600l6.600 6.600a2 2 0 0 1 0 2.800l-6.900 6.900a2 2 0 0 1-2.800 0l-6.600-6.600a2 2 0 0 1-.600-1.400z"/><circle cx="8.300" cy="8.300" r="1.500" fill="currentColor" stroke="none"/></svg>
+    </a>
+  </div>
+  <div class="giant" aria-hidden="true"><span class="wm"><span>W</span><span>D</span><span>R</span><span>I</span><span>V</span><span>E</span><span>R</span></span></div>
+</footer>
+
+<script>
+(() => {
+  'use strict';
+  const root = document.documentElement;
+  const $ = id => document.getElementById(id);
+  const reduceQuery = matchMedia('(prefers-reduced-motion: reduce)');
+  let reduce = reduceQuery.matches;
+  const theme = () => root.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+  const phone = matchMedia('(max-width: 767px)');
+
+  const stage = document.querySelector('[data-stage]');
+  const canvas = stage.querySelector('.field');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const win = $('win'), menu = $('menu'), statusBtn = $('status');
+  const pv = win.querySelector('.preview');
+  const pctx = pv.getContext('2d', { alpha: false });
+
+  /* ---------- Colours: the stage's tone, the ink and the pen's yellow ---------- */
+  const PAL = {
+    dark:  { paper: [15, 12, 7],     stage: [27, 24, 19],    ink: [220, 216, 210], accent: [255, 205, 40] },
+    light: { paper: [245, 242, 236], stage: [231, 227, 221], ink: [38, 34, 28],    accent: [227, 154, 0] },
+  };
+  let pal = PAL.dark;
+  const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  const css = c => `rgb(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])})`;
+
+  /* ---------- The dot field: the app's own numbers, in points ---------- */
+  const T = {
+    spacing: 7, dot: 1.1, major: 1.9, every: 5, bright: .32, majorBright: .6,
+    hoverH: 8, hoverR: 40, lag: .1, tint: .85, push: 3, sweep: 2.5, settle: .45, bounce: .4,
+    hillH: 60, hillR: 46, widen: .5, curve: .7, click: .35, holdGrow: 1.2, rise: .2, half: 2.5,
+    grows: 1, brightens: .6, shading: .5, penR: 3.6,
+  };
+  const LIFT = .5;                    // how far a point of height lifts a dot up the screen
+  const NBB = 32, NBT = 8, NB = NBB * NBT;
+  const MAX_HILLS = 96, UNHURRIED = 56;
+
+  let K = 1.6, S = 11.2, W = 0, H = 0, dpr = 1;
+  let cols = 0, rows = 0, ox = 0, oy = 0, cMaj = 0, rMaj = 0;
+  let HF, BF, JF;
+  let qx, qy, qr, qb, sx, sy, sr;
+  const counts = new Int32Array(NB), offs = new Int32Array(NB);
+  let fills = [], stageCss = '#1B1813';
+  const home = { x: 0, y: 0 };
+  let restZone = [0, 0, 0, 0], restShape = [];
+
+  const hover = { x: 0, y: 0, tx: 0, ty: 0, amt: 1, shown: true };
+  let pointer = null;                 // the visitor's pointer over the wallpaper, in canvas px
+  let pressure = 0, shownPressure = 0, penPress = 0;
+  let velX = 0, velY = 0, headX = 1, headY = 0, stir = 0, stirSpeed = 0;
+  let penDots = [], penTarget = null; // grid dots turning into the pen's dot, or back
+  const hills = [];
+  let stroke = 0, holding = false, holdT = 0, holdPen = false, activeId = null;
+  let glide = null, homeTimer = 0;
+  let resting = false;            // the parked pen holds its stroke up until the visitor takes over
+  let restPath = [];
+  let raf = 0, last = 0, visible = true;
+
+  const ui = { pen: true, menu: true, win: true, quit: false };
+
+  function build() {
+    W = canvas.clientWidth; H = canvas.clientHeight;
+    if (!W || !H) return;
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    K = W >= 900 ? 1.75 : W >= 560 ? 1.5 : 1.3;
+    S = T.spacing * K;
+    const pad = 2, below = Math.ceil(T.hillH * K * LIFT * 1.2 / S) + 1;
+    const nx = Math.floor(W / S), ny = Math.floor(H / S);
+    cols = nx + 1 + pad * 2; rows = ny + 1 + pad + below;
+    ox = (W - nx * S) / 2 - pad * S; oy = (H - ny * S) / 2 - pad * S;
+    cMaj = pad + Math.round(nx / 2); rMaj = pad + Math.round(ny / 2);
+    const n = cols * rows;
+    HF = new Float32Array(n); BF = new Float32Array(n); JF = new Float32Array(n);
+    qx = new Float32Array(n); qy = new Float32Array(n); qr = new Float32Array(n); qb = new Uint16Array(n);
+    sx = new Float32Array(n); sy = new Float32Array(n); sr = new Float32Array(n);
+    // Where the pen's stroke goes: in the open, clear of the window and the menu. Measured from the
+    // layout, not from what's on screen, so the entrance doesn't shift it.
+    const bar = stage.querySelector('.menubar'), barBottom = bar.offsetTop + bar.offsetHeight;
+    const left = win.offsetLeft + win.offsetWidth + 36, right = menu.offsetLeft - 48;
+    if (phone.matches) {
+      restZone = [0, barBottom, W, Math.max(60, Math.min(H, win.offsetTop) - barBottom)];
+      restShape = [[.14, .5], [.34, .62], [.56, .6], [.7, .4]];
+    } else if (right - left >= 240) {
+      restZone = [left, H * .3, right - left, H * .6];            // climbing between the two
+      restShape = [[.06, .83], [.32, .96], [.69, .8], [.82, .28]];
+    } else {
+      const top = menu.offsetTop + menu.offsetHeight + 56;         // or under the menu
+      restZone = [left, top, Math.max(120, W - 36 - left), Math.max(80, H - 44 - top)];
+      restShape = [[.02, .8], [.3, 1], [.68, .85], [.84, .12]];
+    }
+    layRest();
+  }
+
+  function retheme() {
+    pal = PAL[theme()];
+    stageCss = css(pal.stage);
+    fills = new Array(NB);
+    for (let t = 0; t < NBT; t++) for (let b = 0; b < NBB; b++) {
+      fills[t * NBB + b] = css(mix(mix(pal.stage, pal.ink, b / (NBB - 1)), pal.accent, t / (NBT - 1)));
+    }
+  }
+
+  /* ---- Pointer on the ground ---- */
+  // The bump lifts what's on it, so the ground under the pointer is a little below where it shows.
+  function aim(X, Y) {
+    hover.tx = Math.min(W, Math.max(0, X));
+    hover.ty = Math.min(H, Math.max(0, Y)) + T.hoverH * K * LIFT;
+    if (hover.amt < .01 || reduce) { hover.x = hover.tx; hover.y = hover.ty; }
+    hover.shown = true;
+  }
+  function updatePenDot() {
+    if (!hover.shown) { penTarget = null; return; }
+    const c = Math.round((hover.tx - ox) / S), r = Math.round((hover.ty - oy) / S);
+    const dist = (cc, rr) => Math.hypot(ox + cc * S - hover.tx, oy + rr * S - hover.ty);
+    // Between two about as near, the one showing it keeps it, so it doesn't flicker.
+    if (penTarget && dist(penTarget.c, penTarget.r) < dist(c, r) + S * .15) return;
+    penTarget = { c, r };
+    if (!penDots.some(d => d.c === c && d.r === r)) {
+      penDots.push({ c, r, a: 0 });
+      if (penDots.length > 8) penDots.splice(0, penDots.length - 8);
+    }
+  }
+  const isTarget = d => penTarget !== null && penTarget.c === d.c && penTarget.r === d.r;
+  function finishPenDot() {
+    updatePenDot();
+    for (const d of penDots) d.a = isTarget(d) ? 1 : 0;
+    penDots = penDots.filter(d => d.a > 0);
+  }
+
+  /* ---- Hills ---- */
+  const hillRadius = h => T.hillR * K * (1 - T.widen + T.widen * h.peak);
+  function raise(x, y, peak) {
+    hills.push({ x, y, peak, amount: reduce ? peak : 0, held: true, fading: false, stroke });
+    while (hills.length > MAX_HILLS) { const i = hills.findIndex(h => !h.held); hills.splice(i < 0 ? 0 : i, 1); }
+  }
+  function strength() {
+    if (holdPen) return Math.pow(Math.min(1, Math.max(.04, pressure)), T.curve);
+    return T.click + (1 - T.click) * Math.min(1, holdT / T.holdGrow);
+  }
+  function press(X, Y) {
+    aim(X, Y);
+    stroke++; holding = true; holdT = 0;
+    raise(hover.tx, hover.ty, strength());
+  }
+  // Dragging a press draws it out like a brush: one ridge, however fast the drag.
+  function drag() {
+    const from = hills[hills.length - 1];
+    if (!holding || !from || !from.held) return;
+    const ax = from.x, ay = from.y, d = Math.hypot(hover.tx - ax, hover.ty - ay);
+    const gap = Math.max(hillRadius(from) * .5, d / 16);
+    const s = strength();
+    for (let i = 1; i * gap <= d; i++) {
+      const x = ax + (hover.tx - ax) * i * gap / d, y = ay + (hover.ty - ay) * i * gap / d;
+      // Going back over the stroke adds nothing: what's there is high enough.
+      if (hills.some(h => h.held && Math.hypot(x - h.x, y - h.y) < hillRadius(h) * .25)) continue;
+      raise(x, y, s);
+    }
+  }
+  function release() {
+    holding = false; holdPen = false; pressure = 0; resting = false;
+    for (const h of hills) h.held = false;
+    if (reduce) hills.length = 0;
+  }
+  // Parked, the pen has drawn one stroke and holds it: a still ridge, so the desktop looks used
+  // before anyone moves. Nothing animates until the visitor takes over, and then it sinks.
+  function layRest() {
+    const P = restShape, zone = restZone;
+    const at = t => {
+      const u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
+      return [zone[0] + (a * P[0][0] + b * P[1][0] + c * P[2][0] + d * P[3][0]) * zone[2],
+              zone[1] + (a * P[0][1] + b * P[1][1] + c * P[2][1] + d * P[3][1]) * zone[3]];
+    };
+    const smooth = (a, b, t) => { t = Math.min(1, Math.max(0, (t - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const top = phone.matches ? .6 : .92;   // on a phone there is less room over the window
+    restPath = [];
+    const gap = T.hillR * K * .3, off = T.hoverH * K * LIFT;
+    let prev = at(0), run = gap;
+    for (let i = 0; i <= 400; i++) {
+      const t = i / 400, p = at(t);
+      run += Math.hypot(p[0] - prev[0], p[1] - prev[1]); prev = p;
+      if (run < gap && i < 400) continue;
+      run = 0;
+      restPath.push({ x: p[0], y: p[1] + off, peak: (.26 + (top - .26) * smooth(0, .72, t)) * (1 - .22 * smooth(.78, 1, t)) });
+    }
+    const end = at(1);
+    home.x = end[0]; home.y = end[1];
+  }
+  function rest(instant) {
+    if (!ui.pen || resting || holding) return;
+    resting = true; stroke++;
+    for (const p of restPath) hills.push({ x: p.x, y: p.y, peak: p.peak, amount: instant || reduce ? p.peak : 0, held: true, fading: false, stroke });
+  }
+  function wake() {
+    if (!resting) return;
+    resting = false;
+    for (const h of hills) h.held = false;
+    if (reduce) hills.length = 0;
+  }
+
+  /* ---- One step of time ---- */
+  function step(dt) {
+    if (glide) {
+      glide.t = Math.min(1, glide.t + dt / glide.dur);
+      const e = glide.t * glide.t * (3 - 2 * glide.t);
+      if (glide.draws) {
+        // The pen draws its stroke again, raising the ridge as it goes, and holds it.
+        const f = e * (restPath.length - 1), i = Math.min(restPath.length - 2, Math.floor(f)), a = restPath[i], b = restPath[i + 1];
+        while (glide.i <= Math.round(f)) { const p = restPath[glide.i++]; hills.push({ x: p.x, y: p.y, peak: p.peak, amount: 0, held: true, fading: false, stroke }); }
+        hover.tx = a.x + (b.x - a.x) * (f - i); hover.ty = a.y + (b.y - a.y) * (f - i);
+        if (glide.t >= 1) glide = null;
+      } else {
+        hover.tx = glide.fx + (glide.tx - glide.fx) * e; hover.ty = glide.fy + (glide.ty - glide.fy) * e;
+        if (glide.t >= 1) {
+          if (restPath.length > 1 && !resting) { resting = true; stroke++; glide = { draws: true, t: 0, i: 0, dur: 1.1 }; }
+          else glide = null;
+        }
+      }
+    }
+    const lx = hover.x, ly = hover.y;
+    const follow = reduce ? 1 : 1 - Math.exp(-dt / T.lag);
+    hover.x += (hover.tx - hover.x) * follow; hover.y += (hover.ty - hover.y) * follow;
+    if (Math.hypot(hover.tx - hover.x, hover.ty - hover.y) < .05) { hover.x = hover.tx; hover.y = hover.ty; }
+    const shown = hover.shown ? 1 : 0;
+    hover.amt += (shown - hover.amt) * (reduce ? 1 : 1 - Math.exp(-dt / .2));
+    if (Math.abs(shown - hover.amt) < .002) hover.amt = shown;
+
+    // Moving fast stirs the dots; stopping lets them spring back with a little bounce.
+    if (reduce) { stir = 0; stirSpeed = 0; }
+    else {
+      const smooth = 1 - Math.exp(-dt / .05);
+      velX += ((hover.x - lx) / dt - velX) * smooth; velY += ((hover.y - ly) / dt - velY) * smooth;
+      const speed = Math.hypot(velX, velY);
+      if (speed > 1) { headX = velX / speed; headY = velY / speed; }
+      if (speed < .5) { velX = 0; velY = 0; }
+      const target = Math.min(speed / (T.hoverR * K * 10), 1) * hover.amt;
+      const omega = 8 / T.settle, damping = 1 - .9 * T.bounce;
+      const n = Math.ceil(dt * 240), h = dt / n;
+      for (let i = 0; i < n; i++) {
+        stirSpeed += (omega * omega * (target - stir) - 2 * damping * omega * stirSpeed) * h;
+        stir += stirSpeed * h;
+      }
+      if (target === 0 && Math.abs(stir) < .002 && Math.abs(stirSpeed) < .02) { stir = 0; stirSpeed = 0; }
+    }
+
+    updatePenDot();
+    const turn = reduce ? 1 : 1 - Math.exp(-dt / .05);
+    for (const d of penDots) {
+      const t = isTarget(d) ? 1 : 0;
+      d.a += (t - d.a) * turn;
+      if (Math.abs(t - d.a) < .01) d.a = t;
+    }
+    penDots = penDots.filter(d => d.a > 0 || isTarget(d));
+
+    if (holding) {
+      // The hill under the pen follows how hard, or how long, it is pressed.
+      holdT += dt;
+      const s = strength(), h = hills[hills.length - 1];
+      if (h && h.held) h.peak = Math.max(h.peak, s);
+      if (!holdPen) pressure = s;
+    }
+    shownPressure += (pressure - shownPressure) * (reduce ? 1 : 1 - Math.exp(-dt / .06));
+    if (Math.abs(pressure - shownPressure) < .002) shownPressure = pressure;
+    const pp = holding ? 1 : 0;
+    penPress += (pp - penPress) * (reduce ? 1 : 1 - Math.exp(-dt / .05));
+    if (Math.abs(pp - penPress) < .01) penPress = pp;
+
+    const rise = reduce ? 1 : 1 - Math.exp(-dt / T.rise);
+    const fade = Math.exp(-Math.LN2 * dt / T.half), hurriedFade = Math.exp(-Math.LN2 * dt / .3);
+    const hurried = hills.length - UNHURRIED;
+    for (let i = 0; i < hills.length; i++) {
+      const h = hills[i];
+      // A quick tap still climbs to its peak before it starts to sink.
+      if (i < hurried || (!h.held && h.amount >= h.peak * .97)) h.fading = true;
+      // Past the half-life, a small steady sink so a hill is gone in seconds rather than a quarter minute.
+      if (h.fading) h.amount = Math.max(0, h.amount * (i < hurried ? hurriedFade : fade) - .04 * h.peak * dt);
+      else { h.amount += (h.peak - h.amount) * rise; if (Math.abs(h.peak - h.amount) < .002) h.amount = h.peak; }
+    }
+    for (let i = hills.length - 1; i >= 0; i--) if (hills[i].fading && hills[i].amount * T.hillH * K < .5) hills.splice(i, 1);
+  }
+
+  function settled() {
+    return !glide && hills.every(h => h.held && h.amount === h.peak) && shownPressure === pressure && penPress === (holding ? 1 : 0)
+      && hover.amt === (hover.shown ? 1 : 0) && hover.x === hover.tx && hover.y === hover.ty
+      && stir === 0 && stirSpeed === 0 && penDots.every(d => isTarget(d) && d.a === 1) && rectT >= 1;
+  }
+
+  /* ---- Heights at the grid's dots: hills, then the pointer's bump on top ---- */
+  function commit(c0, c1, r0, r1) {
+    for (let r = r0; r <= r1; r++) for (let k = r * cols + c0, e = r * cols + c1; k <= e; k++) {
+      const j = JF[k];
+      if (j > 0) { BF[k] += j * (1 - BF[k]); JF[k] = 0; }
+    }
+  }
+  function heights() {
+    HF.fill(0);
+    if (hills.length) {
+      BF.fill(0);
+      let cur = hills[0].stroke, c0 = cols, c1 = -1, r0 = rows, r1 = -1;
+      for (const h of hills) {
+        if (h.stroke !== cur) { if (c1 >= 0) commit(c0, c1, r0, r1); cur = h.stroke; c0 = cols; c1 = -1; r0 = rows; r1 = -1; }
+        if (h.amount <= 0) continue;
+        const R = hillRadius(h), reach = 2 * R, inv = 3 / (R * R);
+        const a0 = Math.max(0, Math.ceil((h.x - reach - ox) / S)), a1 = Math.min(cols - 1, Math.floor((h.x + reach - ox) / S));
+        const b0 = Math.max(0, Math.ceil((h.y - reach - oy) / S)), b1 = Math.min(rows - 1, Math.floor((h.y + reach - oy) / S));
+        for (let r = b0; r <= b1; r++) {
+          const dy = oy + r * S - h.y, o = r * cols;
+          for (let c = a0; c <= a1; c++) {
+            const dx = ox + c * S - h.x, d2 = dx * dx + dy * dy;
+            if (d2 >= reach * reach) continue;
+            const v = h.amount * Math.exp(-d2 * inv);
+            if (v > JF[o + c]) JF[o + c] = v;
+          }
+        }
+        if (a0 < c0) c0 = a0; if (a1 > c1) c1 = a1; if (b0 < r0) r0 = b0; if (b1 > r1) r1 = b1;
+      }
+      if (c1 >= 0) commit(c0, c1, r0, r1);
+      const hh = T.hillH * K;
+      for (let k = 0; k < HF.length; k++) HF[k] = hh * BF[k];
+    }
+    const bump = T.hoverH * K * hover.amt;
+    if (bump > 0) {
+      const R = T.hoverR * K, reach = 2 * R, inv = 3 / (R * R);
+      const a0 = Math.max(0, Math.ceil((hover.x - reach - ox) / S)), a1 = Math.min(cols - 1, Math.floor((hover.x + reach - ox) / S));
+      const b0 = Math.max(0, Math.ceil((hover.y - reach - oy) / S)), b1 = Math.min(rows - 1, Math.floor((hover.y + reach - oy) / S));
+      for (let r = b0; r <= b1; r++) {
+        const dy = oy + r * S - hover.y, o = r * cols;
+        for (let c = a0; c <= a1; c++) {
+          const dx = ox + c * S - hover.x, d2 = dx * dx + dy * dy;
+          if (d2 < reach * reach) HF[o + c] += bump * Math.exp(-d2 * inv);
+        }
+      }
+    }
+  }
+
+  function draw() {
+    if (!W) return;
+    heights();
+    const hh = T.hillH * K, R = T.hoverR * K, invR2 = 1 / (R * R), near2 = 4 * R * R;
+    const reach = R * 1.24, invReach2 = 1 / (reach * reach);
+    const highlight = (T.tint + (1 - T.tint) * shownPressure) * hover.amt;
+    const push = T.push * K * stir, swx = headX * T.sweep * K * stir, swy = headY * T.sweep * K * stir;
+    const moved = stir !== 0, hx = hover.x, hy = hover.y, lit = hover.amt > 0;
+    const dotR = T.dot * K / 2, majR = T.major * K / 2;
+    const relief = hills.length > 0 || lit;
+    counts.fill(0);
+    let n = 0;
+    for (let r = 0; r < rows; r++) {
+      const y0 = oy + r * S, o = r * cols, majorRow = (r - rMaj) % T.every === 0;
+      for (let c = 0; c < cols; c++) {
+        const k = o + c, up = HF[k];
+        let x = ox + c * S, y = y0, tint = 0;
+        if (lit) {
+          let dx = x - hx, dy = y - hy, d2 = dx * dx + dy * dy;
+          if (d2 < near2) {
+            if (moved) {
+              // Parted from the moving pointer and swept along its way, more the closer they are.
+              let hold = 0;
+              for (const d of penDots) if (d.c === c && d.r === r) hold = d.a;
+              const e = Math.exp(-3 * d2 * invR2) * (1 - hold), len = Math.sqrt(d2);
+              if (len > .001) { x += dx / len * push * e; y += dy / len * push * e; }
+              x += swx * e; y += swy * e;
+              dx = x - hx; dy = y - hy; d2 = dx * dx + dy * dy;
+            }
+            const t2 = d2 * invReach2;
+            if (t2 < 2.56) {
+              let e = Math.exp(-3 * t2);
+              const s = Math.sqrt(t2);
+              if (s > 1.2) { const v = (s - 1.2) / .4; e *= 1 - v * v * (3 - 2 * v); }
+              tint = highlight * e;
+            }
+          }
+        }
+        const Y = y - up * LIFT;
+        if (x < -4 || x > W + 4 || Y < -4 || Y > H + 4) continue;
+        const major = majorRow && (c - cMaj) % T.every === 0;
+        let lift = up / hh; if (lift > 1.5) lift = 1.5;
+        let light = 1;
+        if (relief && c < cols - 1 && r < rows - 1) {
+          // Lit from the top left: brighter where the ground faces it.
+          let f = ((HF[k + 1] - up) + (HF[k + cols] - up)) / S * 1.0607;
+          f = f < -1 ? -1 : f > 1 ? 1 : f;
+          light = 1 + T.shading * f;
+        }
+        let b = (major ? T.majorBright : T.bright) * (1 + T.brightens * lift) * light;
+        if (b > 1) b = 1;
+        const bucket = Math.round(tint * (NBT - 1)) * NBB + Math.round(b * (NBB - 1));
+        qx[n] = x; qy[n] = Y; qr[n] = (major ? majR : dotR) * (1 + T.grows * lift); qb[n] = bucket; n++;
+        counts[bucket]++;
+      }
+    }
+    // Brightest and most yellow last, so they land on top.
+    let acc = 0;
+    for (let q = 0; q < NB; q++) { offs[q] = acc; acc += counts[q]; }
+    for (let q = 0; q < n; q++) { const k = offs[qb[q]]++; sx[k] = qx[q]; sy[k] = qy[q]; sr[k] = qr[q]; }
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = stageCss;
+    ctx.fillRect(0, 0, W, H);
+    let start = 0;
+    for (let q = 0; q < NB; q++) {
+      const cnt = counts[q];
+      if (!cnt) continue;
+      const end = start + cnt;
+      ctx.beginPath();
+      for (let k = start; k < end; k++) { const rr = sr[k]; ctx.moveTo(sx[k] + rr, sy[k]); ctx.arc(sx[k], sy[k], rr, 0, 6.2832); }
+      ctx.fillStyle = fills[q];
+      ctx.fill();
+      start = end;
+    }
+
+    // The pen: the grid's dot nearest the pointer, solid yellow, riding the top of its bump.
+    for (const d of penDots) {
+      if (d.a <= 0 || d.c < 0 || d.c >= cols || d.r < 0 || d.r >= rows) continue;
+      const up = HF[d.r * cols + d.c], X = ox + d.c * S, Y = oy + d.r * S - up * LIFT;
+      const major = (d.r - rMaj) % T.every === 0 && (d.c - cMaj) % T.every === 0;
+      const base = (major ? majR : dotR) * (1 + T.grows * Math.min(1.5, up / hh));
+      const full = T.penR * K * (1 - .4 * penPress);
+      const rad = base + (full - base) * d.a;
+      ctx.fillStyle = stageCss;
+      ctx.beginPath(); ctx.arc(X, Y, rad + 1.5 * K * d.a, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = css(mix(mix(pal.stage, pal.ink, major ? T.majorBright : T.bright), pal.accent, d.a));
+      ctx.beginPath(); ctx.arc(X, Y, rad, 0, 6.2832); ctx.fill();
+    }
+  }
+
+  /* ---------- The window's preview: the tablet, the displays in it, and the pen ---------- */
+  let pW = 0, pH = 0, pDpr = 1, pCache = null;
+  const PS = 4;                                   // the preview's dots, this far apart
+  const mapping = { dual: true, mode: 'displays' };
+  const rectNow = new Float32Array(8), rectFrom = new Float32Array(8), rectTo = new Float32Array(8);
+  let rectT = 1;
+
+  function layout(out) {
+    const m = 12, gap = 5, inset = 3;
+    let x, y, w, h;
+    const aspect = mapping.dual ? 3.2 : 1.6;      // two 16:10 displays side by side, or one
+    if (mapping.mode === 'fill') { x = inset; y = inset; w = pW - inset * 2; h = pH - inset * 2; }
+    else {
+      w = pW - m * 2; h = w / aspect;
+      if (h > pH - m * 2) { h = pH - m * 2; w = h * aspect; }
+      if (mapping.mode === 'custom') { w *= .6; h *= .6; }
+      x = (pW - w) / 2; y = (pH - h) / 2;
+    }
+    if (mapping.dual) { const dw = (w - gap) / 2; out.set([x, y, dw, h, x + dw + gap, y, dw, h]); }
+    else out.set([x, y, w, h, x + w, y, 0, h]);
+  }
+  function buildPreview() {
+    pW = pv.clientWidth; pH = pv.clientHeight;
+    if (!pW || !pH) return;
+    pDpr = Math.min(2, window.devicePixelRatio || 1);
+    pv.width = Math.round(pW * pDpr); pv.height = Math.round(pH * pDpr);
+    pCache = document.createElement('canvas');
+    pCache.width = pv.width; pCache.height = pv.height;
+    const g = pCache.getContext('2d', { alpha: false });
+    g.setTransform(pDpr, 0, 0, pDpr, 0, 0);
+    g.fillStyle = css(pal.paper); g.fillRect(0, 0, pW, pH);
+    const nx = Math.floor(pW / PS), ny = Math.floor(pH / PS), x0 = (pW - nx * PS) / 2, y0 = (pH - ny * PS) / 2;
+    const cm = Math.round(nx / 2), rm = Math.round(ny / 2);
+    g.fillStyle = css(mix(pal.paper, pal.ink, .42));
+    for (let r = 0; r <= ny; r++) for (let c = 0; c <= nx; c++) {
+      if ((r - rm) % 5 === 0 && (c - cm) % 5 === 0) continue;
+      g.fillRect(x0 + c * PS - .45, y0 + r * PS - .45, .9, .9);
+    }
+    g.fillStyle = css(mix(pal.paper, pal.ink, .72));
+    g.beginPath();
+    for (let r = 0; r <= ny; r++) for (let c = 0; c <= nx; c++) {
+      if ((r - rm) % 5 !== 0 || (c - cm) % 5 !== 0) continue;
+      g.moveTo(x0 + c * PS + .85, y0 + r * PS); g.arc(x0 + c * PS, y0 + r * PS, .85, 0, 6.2832);
+    }
+    g.fill();
+    layout(rectTo); rectNow.set(rectTo); rectT = 1;
+  }
+  function roundRect(g, x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+    g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+  }
+  function drawPreview() {
+    if (!pCache || !ui.win) return;
+    const g = pctx, a = rectNow;
+    g.setTransform(pDpr, 0, 0, pDpr, 0, 0);
+    g.drawImage(pCache, 0, 0, pW, pH);
+
+    // Where the pen is on the tablet: the pointer's place on the desktop, carried into the displays.
+    let px = 0, py = 0;
+    const show = ui.pen && hover.shown;
+    if (show) {
+      const u = Math.min(1, Math.max(0, hover.tx / W)), v = Math.min(1, Math.max(0, (hover.ty - T.hoverH * K * LIFT) / H));
+      const right = a[6] > 1 && u >= .5, o = right ? 4 : 0;
+      const uu = a[6] > 1 ? (right ? u * 2 - 1 : u * 2) : u;
+      px = a[o] + uu * a[o + 2]; py = a[o + 1] + v * a[o + 3];
+      // Its bump: the dots around it tint toward yellow.
+      const nx = Math.floor(pW / PS), ny = Math.floor(pH / PS), x0 = (pW - nx * PS) / 2, y0 = (pH - ny * PS) / 2, rad = 11;
+      for (let r = Math.max(0, Math.ceil((py - rad - y0) / PS)); r <= Math.min(ny, Math.floor((py + rad - y0) / PS)); r++) {
+        for (let c = Math.max(0, Math.ceil((px - rad - x0) / PS)); c <= Math.min(nx, Math.floor((px + rad - x0) / PS)); c++) {
+          const dx = x0 + c * PS - px, dy = y0 + r * PS - py, e = Math.exp(-3 * (dx * dx + dy * dy) / (rad * rad * .45));
+          if (e < .08) continue;
+          g.fillStyle = css(mix(mix(pal.paper, pal.ink, T.bright + .3 * e), pal.accent, T.tint * e));
+          g.beginPath(); g.arc(x0 + c * PS, y0 + r * PS, .5 + .45 * e, 0, 6.2832); g.fill();
+        }
+      }
+    }
+
+    // The tablet outside the displays, veiled toward the paper.
+    const veil = mix(pal.paper, pal.ink, .1);
+    g.fillStyle = `rgba(${Math.round(veil[0])},${Math.round(veil[1])},${Math.round(veil[2])},.8)`;
+    g.beginPath();
+    g.rect(0, 0, pW, pH);
+    roundRect(g, a[0], a[1], a[2], a[3], 8);
+    if (a[6] > 1) roundRect(g, a[4], a[5], a[6], a[7], 8);
+    g.fill('evenodd');
+
+    if (show) {
+      g.fillStyle = css(pal.paper);
+      g.beginPath(); g.arc(px, py, 4.4, 0, 6.2832); g.fill();
+      g.fillStyle = css(pal.accent);
+      g.beginPath(); g.arc(px, py, 3.2, 0, 6.2832); g.fill();
+    }
+  }
+  function remap() {
+    rectFrom.set(rectNow); layout(rectTo);
+    if (reduce) { rectNow.set(rectTo); rectT = 1; redraw(); }
+    else { rectT = 0; kick(); }
+  }
+  function stepPreview(dt) {
+    if (rectT >= 1) return;
+    rectT = Math.min(1, rectT + dt / .26);
+    const e = 1 - Math.pow(1 - rectT, 3);
+    for (let i = 0; i < 8; i++) rectNow[i] = rectFrom[i] + (rectTo[i] - rectFrom[i]) * e;
+  }
+
+  /* ---------- The loop: frames only while something moves ---------- */
+  function kick() { if (!raf && visible && !document.hidden) raf = requestAnimationFrame(frame); }
+  function frame(now) {
+    raf = 0;
+    const dt = last ? Math.min(.05, Math.max(.001, (now - last) / 1000)) : 1 / 60;
+    last = now;
+    step(dt); stepPreview(dt);
+    draw(); drawPreview();
+    if (settled()) last = 0; else kick();
+  }
+  function redraw() { if (!raf) { draw(); drawPreview(); } }
+
+  /* ---------- Pointer: over the wallpaper it is the pen ---------- */
+  function local(e) { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+  function cancelHome() { clearTimeout(homeTimer); homeTimer = 0; glide = null; wake(); }
+  function goHome() {
+    homeTimer = 0;
+    if (reduce || !ui.pen || holding || pointer) return;
+    if (resting || !restPath.length) return;
+    const tx = restPath[0].x, ty = restPath[0].y, d = Math.hypot(tx - hover.tx, ty - hover.ty);
+    glide = { fx: hover.tx, fy: hover.ty, tx, ty, t: 0, dur: Math.min(.9, Math.max(.4, d / 900)) };
+    kick();
+  }
+  canvas.addEventListener('pointermove', e => {
+    if (!ui.pen) return;
+    if (e.pointerType === 'touch' && e.pointerId !== activeId) return;
+    cancelHome();
+    const [X, Y] = local(e);
+    pointer = [X, Y];
+    aim(X, Y);
+    if (holding && e.pointerId === activeId) {
+      if (e.pointerType === 'pen' && e.pressure > 0) { holdPen = true; pressure = e.pressure; }
+      drag();
+    }
+    kick();
+  });
+  canvas.addEventListener('pointerdown', e => {
+    if (!ui.pen || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    cancelHome();
+    const [X, Y] = local(e);
+    pointer = [X, Y];
+    activeId = e.pointerId;
+    holdPen = e.pointerType === 'pen' && e.pressure > 0;
+    pressure = holdPen ? e.pressure : 0;
+    press(X, Y);
+    if (e.pointerType !== 'touch') { try { canvas.setPointerCapture(e.pointerId); } catch (_) {} }
+    kick();
+  });
+  function lift(e) {
+    if (e.pointerId !== activeId) return;
+    activeId = null;
+    release();
+    if (e.pointerType === 'touch') { pointer = null; clearTimeout(homeTimer); homeTimer = setTimeout(goHome, 2600); }
+    kick();
+  }
+  canvas.addEventListener('pointerup', lift);
+  canvas.addEventListener('pointercancel', lift);
+  canvas.addEventListener('pointerleave', e => {
+    if (e.pointerType === 'touch') return;
+    pointer = null;
+    // Left alone, the pen goes back to where it was parked.
+    clearTimeout(homeTimer);
+    homeTimer = setTimeout(goHome, 900);
+  });
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+  /* ---------- The little desktop's controls ---------- */
+  const penSwitch = $('penSwitch'), miSettings = $('miSettings'), pillText = $('pillText');
+  function park() {
+    hover.tx = home.x; hover.ty = home.y + T.hoverH * K * LIFT;
+    hover.x = hover.tx; hover.y = hover.ty;
+  }
+  function render() {
+    stage.classList.add('live');
+    stage.classList.toggle('pen-off', !ui.pen);
+    stage.setAttribute('data-menu', ui.menu ? 'open' : 'closed');
+    menu.inert = !ui.menu;
+    statusBtn.setAttribute('aria-expanded', String(ui.menu));
+    statusBtn.setAttribute('aria-label', ui.quit ? 'Open wdrive' : 'wdrive menu');
+    win.classList.toggle('is-closed', !ui.win);
+    win.inert = !ui.win;
+    miSettings.setAttribute('aria-expanded', String(ui.win));
+    penSwitch.setAttribute('aria-checked', String(ui.pen));
+    pillText.textContent = ui.pen ? 'Wacom Intuos Pro M connected' : 'Wacom Intuos Pro M paused';
+  }
+  function setPen(on) {
+    if (ui.pen === on) return;
+    ui.pen = on;
+    cancelHome();
+    if (on) {
+      if (pointer) aim(pointer[0], pointer[1]);
+      else { park(); hover.shown = true; rest(false); }
+    } else {
+      // The field stops answering: the bump sinks, the pen's dot goes back to being a dot.
+      hover.shown = false; activeId = null; release();
+    }
+    if (reduce) { hover.amt = on ? 1 : 0; finishPenDot(); }
+  }
+  function apply() { render(); if (reduce) redraw(); else kick(); if (!raf) redraw(); }
+
+  statusBtn.addEventListener('click', () => {
+    if (ui.quit) { ui.quit = false; ui.menu = true; ui.win = true; setPen(true); }
+    else ui.menu = !ui.menu;
+    apply();
+  });
+  penSwitch.addEventListener('click', () => { setPen(!ui.pen); apply(); });
+  miSettings.addEventListener('click', () => { ui.win = !ui.win; apply(); });
+  $('miQuit').addEventListener('click', () => {
+    ui.quit = true; ui.menu = false; ui.win = false; setPen(false);
+    apply(); statusBtn.focus({ preventScroll: true });
+  });
+  $('winClose').addEventListener('click', () => {
+    ui.win = false; apply();
+    (ui.menu ? miSettings : statusBtn).focus({ preventScroll: true });
+  });
+  menu.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    ui.menu = false; apply(); statusBtn.focus({ preventScroll: true });
+  });
+
+  const mapTo = $('mapTo'), mapToText = $('mapToText'), seg = $('seg');
+  mapTo.addEventListener('click', () => {
+    mapping.dual = !mapping.dual;
+    const label = mapping.dual ? 'All displays' : 'Main display';
+    mapToText.textContent = label;
+    mapTo.setAttribute('aria-label', 'Map to: ' + label);
+    remap();
+  });
+  seg.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b || b.getAttribute('aria-pressed') === 'true') return;
+    for (const o of seg.children) o.setAttribute('aria-pressed', String(o === b));
+    mapping.mode = b.dataset.mode;
+    remap();
+  });
+
+  /* ---------- The visitor's own time in the menu bar ---------- */
+  const clock = $('clock');
+  function tick() {
+    const d = new Date();
+    try {
+      clock.textContent = d.toLocaleDateString(undefined, { weekday: 'short' }) + ' ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+      clock.dateTime = d.toISOString();
+    } catch (_) {}
+    setTimeout(tick, 60050 - d.getSeconds() * 1000 - d.getMilliseconds());
+  }
+  tick();
+
+  /* ---------- Theme ---------- */
+  const themeBtn = $('theme');
+  const labelTheme = () => themeBtn.setAttribute('aria-label', theme() === 'dark' ? 'Switch to day appearance' : 'Switch to night appearance');
+  themeBtn.addEventListener('click', () => {
+    const next = theme() === 'dark' ? 'light' : 'dark';
+    root.setAttribute('data-theme', next);
+    try { localStorage.setItem('wdrive-theme', next); } catch (_) {}
+    labelTheme();
+    retheme(); buildPreview(); draw(); drawPreview();
+  });
+  labelTheme();
+
+  /* ---------- Lifecycle ---------- */
+  function rebuild() {
+    const hadPointer = pointer;
+    build(); buildPreview();
+    if (!hadPointer || !ui.pen) { park(); }
+    penTarget = null; penDots = [];
+    hills.length = 0; glide = null; resting = false;
+    if (!hadPointer) rest(true);
+    finishPenDot();
+    draw(); drawPreview();
+  }
+  ui.menu = !phone.matches;   // on a phone the menu starts closed, under its status item
+  render();
+  retheme();
+  build(); buildPreview(); park(); rest(true); finishPenDot();
+  draw(); drawPreview();
+
+  let lastW = canvas.clientWidth, lastH = canvas.clientHeight, resizeTimer = 0;
+  if ('ResizeObserver' in window) {
+    new ResizeObserver(() => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (canvas.clientWidth === lastW && canvas.clientHeight === lastH && pv.clientWidth === pW) return;
+        lastW = canvas.clientWidth; lastH = canvas.clientHeight;
+        rebuild();
+      }, 80);
+    }).observe(stage);
+  }
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(([en]) => { visible = en.isIntersecting; if (visible) { last = 0; if (!settled()) kick(); } }, { threshold: 0 }).observe(stage);
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { last = 0; if (!settled()) kick(); } });
+  const onReduce = e => { reduce = e.matches; if (reduce) { glide = null; hills.length = 0; stir = 0; stirSpeed = 0; } kick(); };
+  if (reduceQuery.addEventListener) reduceQuery.addEventListener('change', onReduce);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,850 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wdrive: a faster driver for your pen tablet</title>
+<meta name="description" content="wdrive is a free, open source driver for pen tablets on the Mac. All the features, none of the bloat. Blazing fast and native. macOS 15 or later.">
+<meta name="theme-color" content="#0F0C07">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230F0C07'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23FFCD28'/%3E%3C/svg%3E">
+<script>
+(function () {
+  var t = 'dark';
+  try { if (localStorage.getItem('wdrive-theme') === 'light') t = 'light'; } catch (e) {}
+  document.documentElement.setAttribute('data-theme', t);
+})();
+</script>
+<style>
+  /* Tones between ink and paper are blends of the two, worked out ahead of time. */
+  :root {
+    --paper: #0F0C07;
+    --ink: #DCD8D2;
+    --yellow: #FFCD28;
+    --on-yellow: #0F0C07;
+    --ink-2: #C8C4BE;     /* ink 90% */
+    --mute: #94918B;      /* ink 65% */
+    --soft: #24201B;      /* ink 10% */
+    --soft-hi: #2C2923;   /* ink 14% */
+    --lift: none;
+    --pad: clamp(20px, 3.34vw, 48px);
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", system-ui, sans-serif;
+    color-scheme: dark;
+  }
+  :root[data-theme="light"] {
+    --paper: #F5F2EC;
+    --ink: #26221C;
+    --yellow: #E39A00;
+    --on-yellow: #26221C;
+    --ink-2: #3B3731;
+    --mute: #605C56;      /* ink 72% */
+    --soft: #E0DDD7;
+    --soft-hi: #D8D5CF;
+    --lift: 0 12px 26px -14px rgb(38 34 28 / .5);
+    color-scheme: light;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--paper); }
+  body {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: 100svh;
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    touch-action: pan-y pinch-zoom;
+  }
+  ::selection { background: var(--ink); color: var(--paper); }
+  a, button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+  /* The ground: the dot field under the whole page. */
+  .ground {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    touch-action: pan-y pinch-zoom;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .ground canvas { display: block; width: 100%; height: 100%; }
+  @media (hover: hover) and (pointer: fine) {
+    :root[data-pen] body { cursor: none; }
+    :root[data-pen] a, :root[data-pen] button { cursor: pointer; }
+  }
+
+  .nav, main, footer { z-index: 1; }
+  .nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: clamp(18px, 3.1vh, 28px) var(--pad) 0;
+  }
+  .mark {
+    font-size: 25px;
+    white-space: nowrap;
+    line-height: 44px;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .mark span { letter-spacing: -.04em; }
+  .mark span:nth-child(1) { font-weight: 900; font-style: italic; letter-spacing: -.116em; }
+  .mark span:nth-child(2) { font-weight: 700; letter-spacing: -.0625em; }
+  .mark span:nth-child(3) { font-weight: 600; }
+  .mark span:nth-child(4) { font-weight: 500; }
+  .mark span:nth-child(5) { font-weight: 400; }
+  .mark span:nth-child(6) { font-weight: 300; }
+  .mark span:nth-child(7) { font-weight: 100; }
+
+  .tile {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 13px;
+    background: var(--soft);
+    color: var(--ink);
+    font: inherit;
+  }
+  .tile:hover { background: var(--soft-hi); }
+  .tile svg { width: 18px; height: 18px; }
+
+  main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding: 0 var(--pad);
+    pointer-events: none;
+  }
+  h1 {
+    align-self: flex-start;
+    margin: clamp(26px, 6.2vh, 56px) 0 0;
+    font-size: clamp(32px, min((100vw - 2 * var(--pad)) / 8, 4.3vw + 34px, 11vh), 132px);
+    line-height: 1;
+    font-weight: 700;
+    letter-spacing: -.045em;
+    pointer-events: auto;
+    cursor: auto;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    margin-top: clamp(24px, 4.5vh, 40px);
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 11px;
+    height: 60px;
+    padding: 0 24px 0 21px;
+    border-radius: 16px;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -.012em;
+    white-space: nowrap;
+    text-decoration: none;
+    pointer-events: auto;
+    transition: transform .12s ease, background-color .12s ease, filter .12s ease;
+  }
+  .btn svg { flex: none; width: 21px; height: 21px; }
+  .btn:active { transform: scale(.975); }
+  .primary { background: var(--yellow); color: var(--on-yellow); box-shadow: var(--lift); }
+  .primary:hover { filter: brightness(1.07); }
+  .quiet { background: var(--soft); color: var(--ink); }
+  .quiet:hover { background: var(--soft-hi); }
+  .tag {
+    margin: 0 0 0 16px;
+    font-size: 17px;
+    line-height: 1.25;
+    font-weight: 600;
+    letter-spacing: -.012em;
+    color: var(--mute);
+  }
+
+  .hint {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 1;
+    margin: 0;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 500;
+    color: var(--mute);
+    white-space: nowrap;
+    pointer-events: none;
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity .35s ease, visibility 0s linear .35s;
+  }
+  .hint[data-on] { visibility: visible; opacity: 1; transition: opacity .4s ease .3s; }
+  .hint .touch { display: none; }
+  @media (hover: none), (pointer: coarse) {
+    .hint .touch { display: inline; }
+    .hint .fine { display: none; }
+  }
+
+  .features {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    margin: auto 0 0;
+    padding: clamp(150px, 24vh, 360px) 0 0;
+    list-style: none;
+    font-size: clamp(16px, 1.32vw, 20px);
+    line-height: 1.2;
+    font-weight: 600;
+    letter-spacing: -.016em;
+    color: var(--ink-2);
+    white-space: nowrap;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 18px;
+    padding: 22px var(--pad) 26px;
+    font-size: 13px;
+    line-height: 20px;
+    font-weight: 500;
+    color: var(--mute);
+    pointer-events: none;
+  }
+  footer p { margin: 0; white-space: nowrap; }
+  footer nav { display: flex; gap: 2px; margin: -12px -10px; }
+  footer a {
+    padding: 12px 10px;
+    border-radius: 9px;
+    color: inherit;
+    text-decoration: none;
+    pointer-events: auto;
+  }
+  footer a:hover { color: var(--ink); }
+
+  @media (max-width: 1099px) {
+    .features { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 26px; font-size: 17px; }
+  }
+  @media (max-width: 639px) {
+    .mark { font-size: 22px; }
+    .btn { height: 56px; }
+    .tag { flex-basis: 100%; margin: 6px 0 0 2px; }
+    footer { justify-content: space-between; gap: 10px; }
+    footer nav { margin: -12px -7px; }
+    footer a { padding: 12px 7px; }
+    .features { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: 250px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .btn, .hint, .hint[data-on] { transition: none; }
+    .btn:active { transform: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="ground" data-stage aria-hidden="true"><canvas></canvas></div>
+
+<header class="nav">
+  <div class="mark" role="img" aria-label="wdrive"><span>W</span><span>D</span><span>R</span><span>I</span><span>V</span><span>E</span><span>R</span></div>
+  <button class="tile" id="theme" type="button" aria-label="Switch to day appearance">
+    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7.5" stroke="currentColor" stroke-width="1.8"/><path d="M10 2.5a7.5 7.5 0 0 1 0 15z" fill="currentColor"/></svg>
+  </button>
+</header>
+
+<main>
+  <h1>A faster driver<br>for your pen tablet.</h1>
+
+  <div class="actions">
+    <a class="btn primary" href="https://github.com/kemuri/pen-driver/releases/latest">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5v11.5M7.2 10.6 12 15.4l4.8-4.8M5 20h14"/></svg>
+      Download for Mac
+    </a>
+    <a class="btn quiet" href="https://github.com/kemuri/pen-driver">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
+      Open source on GitHub
+    </a>
+    <p class="tag" data-clear>All the features,<br>none of the bloat.</p>
+  </div>
+
+  <p class="hint" data-clear aria-hidden="true">Psst… <span class="fine">press and hold</span><span class="touch">tap the dots</span></p>
+
+  <ul class="features">
+    <li data-clear>Blazing fast<br>native app</li>
+    <li data-clear>Multi-display<br>mapping</li>
+    <li data-clear>Circles<br>stay round</li>
+    <li data-clear>Taps that<br>stay taps</li>
+    <li data-clear>Pressure<br>and tilt</li>
+    <li data-clear>Mappable<br>pen buttons</li>
+    <li data-clear>Left-handed<br>mode</li>
+    <li data-clear>No background<br>services</li>
+  </ul>
+</main>
+
+<footer>
+  <p data-clear>Free. macOS 15 or later.</p>
+  <nav aria-label="Project">
+    <a data-clear href="https://github.com/kemuri/pen-driver/releases">Releases</a>
+    <a data-clear href="https://github.com/kemuri/pen-driver/issues">Issues</a>
+  </nav>
+</footer>
+
+<script>
+(() => {
+  'use strict';
+  const root = document.documentElement;
+  const stage = document.querySelector('[data-stage]');
+  const canvas = stage.querySelector('canvas');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const h1 = document.querySelector('h1');
+  const actions = document.querySelector('.actions');
+  const features = document.querySelector('.features');
+  const hint = document.querySelector('.hint');
+  const themeBtn = document.getElementById('theme');
+  const themeMeta = document.querySelector('meta[name="theme-color"]');
+  if (!ctx) return;
+
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+  const reduceQuery = matchMedia('(prefers-reduced-motion: reduce)');
+  let reduce = reduceQuery.matches;
+
+  /* ---------- The app's own numbers, in points. K scales them up for a page-sized field. ---------- */
+  const DOT = 1.1, MAJOR = 1.9, EVERY = 5, BRIGHT = .32, MAJOR_BRIGHT = .60;
+  const HOVER_H = 8, HOVER_R = 40, HOVER_LAG = .1, HOVER_TINT = .85;
+  const PUSH = 3, SWEEP = 2.5, SETTLE = .45, BOUNCE = .4;
+  const HILL_H = 60, HILL_R = 46, WIDEN = .5, CURVE = .7, HOLD_TO_GROW = 1.2, RISE = .2, HALF_LIFE = 2.5;
+  const BRIGHTENS = .6, SHADING = .5, PEN_R = 4, PEN_RING = 1.5;
+  const CLICK = .3, TOUCH = .45;   // how strong a press starts without pen pressure
+  const TAIL = .03;                // lets a fading hill reach flat in seconds, not in a minute
+  const TILT = .45;                // how far a point's height lifts it up the screen
+  const MAX_HILLS = 160;
+  const INTRO = .42;               // seconds: the one entrance
+
+  /* ---------- Colours ---------- */
+  const PAL = {
+    dark:  { paper: [15, 12, 7],     ink: [220, 216, 210], yellow: [255, 205, 40] },
+    light: { paper: [245, 242, 236], ink: [38, 34, 28],    yellow: [227, 154, 0] },
+  };
+  const NI = 51, NY = 16, NB = NI * NY;   // steps of ink and of yellow over the paper
+  const fills = new Array(NB);
+  let paperCss = '', yellowCss = '';
+  const theme = () => root.dataset.theme === 'light' ? 'light' : 'dark';
+  function retheme() {
+    const { paper: p, ink: k, yellow: a } = PAL[theme()];
+    const ch = (i, wi, wy) => Math.round(clamp(p[i] + (k[i] - p[i]) * wi + (a[i] - p[i]) * wy, 0, 255));
+    for (let y = 0; y < NY; y++) for (let i = 0; i < NI; i++) {
+      const wy = y / (NY - 1), wi = i / (NI - 1);
+      fills[y * NI + i] = `rgb(${ch(0, wi, wy)},${ch(1, wi, wy)},${ch(2, wi, wy)})`;
+    }
+    paperCss = `rgb(${p.join(',')})`;
+    yellowCss = `rgb(${a.join(',')})`;
+    if (themeMeta) themeMeta.content = theme() === 'light' ? '#F5F2EC' : '#0F0C07';
+    themeBtn.setAttribute('aria-label', theme() === 'light' ? 'Switch to night appearance' : 'Switch to day appearance');
+  }
+
+  /* ---------- The grid ---------- */
+  let W = 0, H = 0, dpr = 1, S = 12, K = S / 7;
+  let ox = 0, oy = 0;                 // where dot (0, 0) stands
+  let i0 = 0, j0 = 0, cols = 0, rows = 0;
+  let bx, by, colMajor, rowMajor;     // each column's x and each row's y, on whole pixels
+  let veil, hgt, built, joined;       // per dot: how much of it shows, how high it stands
+  let px, py, pr, pb, sx, sy, sr;     // this frame's dots, then the same sorted by colour
+  const counts = new Int32Array(NB), offs = new Int32Array(NB);
+  let fadeTop = 0, fadeBottom = 1;
+  let park = { i: 0, j: 0 };
+  let parked = true;
+
+  const fadeAt = y => smooth((y - fadeTop) / (fadeBottom - fadeTop));
+  const gx = c => ox + (i0 + c) * S;
+  const gy = r => oy + (j0 + r) * S;
+  const mod = (n, m) => ((n % m) + m) % m;
+
+  function build() {
+    const box = stage.getBoundingClientRect();
+    W = Math.max(1, Math.round(box.width)); H = Math.max(1, Math.round(box.height));
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    const cw = Math.round(W * dpr), chh = Math.round(H * dpr);
+    if (canvas.width !== cw) canvas.width = cw;
+    if (canvas.height !== chh) canvas.height = chh;
+    const rel = el => {
+      const b = el.getBoundingClientRect();
+      return { l: b.left - box.left, t: b.top - box.top, r: b.right - box.left, b: b.bottom - box.top, w: b.width, h: b.height };
+    };
+    const head = rel(h1), act = rel(actions), first = rel(features.children[0]);
+
+    // Every feature's left edge stands on a column of bigger dots, with one of them just above it.
+    const majorsPerColumn = Math.max(1, Math.round(first.w / 57));
+    S = clamp(first.w / (EVERY * majorsPerColumn), 8, 16);
+    K = S / 7;
+    ox = first.l;
+    oy = first.t - Math.round(S * .95);
+
+    // The field starts under the headline and fades out upward behind it.
+    fadeTop = head.t + head.h * .4;
+    fadeBottom = Math.min(act.b + 40, head.b + 160);
+
+    i0 = Math.floor((-2 * S - ox) / S);
+    cols = Math.ceil((W + 2 * S - ox) / S) - i0 + 1;
+    j0 = Math.floor((fadeTop - oy) / S);
+    rows = Math.ceil((H + HILL_H * K * TILT + S - oy) / S) - j0 + 1;
+    const n = cols * rows;
+    bx = new Float32Array(cols); by = new Float32Array(rows);
+    colMajor = new Uint8Array(cols); rowMajor = new Uint8Array(rows);
+    const snap = v => (Math.floor(v * dpr) + .5) / dpr;
+    for (let c = 0; c < cols; c++) { bx[c] = snap(gx(c)); colMajor[c] = mod(i0 + c, EVERY) === 0 ? 1 : 0; }
+    for (let r = 0; r < rows; r++) { by[r] = snap(gy(r)); rowMajor[r] = mod(j0 + r, EVERY) === 0 ? 1 : 0; }
+    veil = new Float32Array(n); hgt = new Float32Array(n); built = new Float32Array(n); joined = new Float32Array(n);
+    px = new Float32Array(n); py = new Float32Array(n); pr = new Float32Array(n); pb = new Uint16Array(n);
+    sx = new Float32Array(n); sy = new Float32Array(n); sr = new Float32Array(n);
+    layVeil(box);
+
+    // The pen rests on a bigger dot in the open ground between the buttons and the features.
+    const openTop = act.b, openBottom = first.t;
+    const wantX = W * (W < 640 ? .28 : .66), wantY = openTop + (openBottom - openTop) * .5;
+    park = { i: Math.round((wantX - ox) / (EVERY * S)) * EVERY, j: Math.round((wantY - oy) / (EVERY * S)) * EVERY };
+    hint.style.transform = `translate(${Math.round(ox + park.i * S + HOVER_R * K * 1.05)}px, ${Math.round(oy + park.j * S - HOVER_H * K * TILT - 9)}px)`;
+
+    hills.length = 0; cursorDots.length = 0; cursorTarget = null;
+    if (parked) {
+      hover.tx = hover.x = ox + park.i * S; hover.ty = hover.y = oy + park.j * S;
+    } else {
+      hover.tx = hover.x = clamp(hover.tx, 0, W); hover.ty = hover.y = clamp(hover.ty, fadeBottom, H);
+    }
+    hover.shown = true;
+    updateCursor();
+    for (const d of cursorDots) d.a = 1;
+  }
+
+  // Dots under the words step back, so the words stay easy to read.
+  function layVeil(box) {
+    box = box || stage.getBoundingClientRect();
+    for (let r = 0; r < rows; r++) {
+      const f = fadeAt(gy(r));
+      veil.fill(f, r * cols, (r + 1) * cols);
+    }
+    const soft = S * 1.3, range = document.createRange();
+    for (const el of Array.from(document.querySelectorAll('[data-clear]'))) {
+      if (el === hint && !hint.hasAttribute('data-on')) continue;
+      range.selectNodeContents(el);
+      for (const q of Array.from(range.getClientRects())) {
+        if (q.width < 2 || q.height < 2) continue;
+        const l = q.left - box.left - 9, t = q.top - box.top + 2, rr = q.right - box.left + 9, b = q.bottom - box.top - 2;
+        const c0 = Math.max(0, Math.ceil((l - soft - ox) / S) - i0), c1 = Math.min(cols - 1, Math.floor((rr + soft - ox) / S) - i0);
+        const r0 = Math.max(0, Math.ceil((t - soft - oy) / S) - j0), r1 = Math.min(rows - 1, Math.floor((b + soft - oy) / S) - j0);
+        for (let r = r0; r <= r1; r++) {
+          const y = gy(r), dy = y < t ? t - y : y > b ? y - b : 0;
+          for (let c = c0; c <= c1; c++) {
+            const x = gx(c), dx = x < l ? l - x : x > rr ? x - rr : 0;
+            const v = smooth(Math.hypot(dx, dy) / soft) * fadeAt(y);
+            if (v < veil[r * cols + c]) veil[r * cols + c] = v;
+          }
+        }
+      }
+    }
+  }
+
+  /* ---------- What moves: the pointer's bump, the pen's dot, the hills ---------- */
+  const hover = { x: 0, y: 0, tx: 0, ty: 0, amt: 1, shown: true };
+  let velX = 0, velY = 0, headX = 1, headY = 0, stir = 0, stirSpeed = 0;
+  let pressure = 0, shownPressure = 0;
+  const cursorDots = [];
+  let cursorTarget = null;
+  const hills = [];
+  let stroke = 0, retracing = false, dragX = 0, dragY = 0;
+  const pen = { down: false, id: -1, type: 'mouse', pressure: 0, since: 0 };
+  let intro = reduce ? 1 : 0;
+
+  const isTarget = d => !!cursorTarget && cursorTarget.i === d.i && cursorTarget.j === d.j;
+  function updateCursor() {
+    if (!hover.shown) { cursorTarget = null; return; }
+    const ni = Math.round((hover.tx - ox) / S), nj = Math.round((hover.ty - oy) / S);
+    const far = (i, j) => Math.hypot(ox + i * S - hover.tx, oy + j * S - hover.ty);
+    // Between two about as near, the one showing it keeps it, so it doesn't flicker.
+    if (cursorTarget && far(cursorTarget.i, cursorTarget.j) < far(ni, nj) + S * .15) return;
+    cursorTarget = { i: ni, j: nj };
+    if (cursorDots.some(d => d.i === ni && d.j === nj)) return;
+    cursorDots.push({ i: ni, j: nj, a: 0 });
+    if (cursorDots.length > 8) cursorDots.splice(0, cursorDots.length - 8);
+  }
+
+  // The ground point whose top shows under a point on the page: the bump lifts it up the screen.
+  function aim(X, Y) {
+    hover.tx = X; hover.ty = Y + HOVER_H * K * TILT;
+    hover.shown = true;
+    parked = false;
+  }
+
+  const hillRadius = h => HILL_R * K * (1 - WIDEN + WIDEN * h.peak);
+  function raise(x, y, peak, joins) {
+    hills.push({ x, y, peak, amount: reduce ? peak : 0, held: true, fading: false, stroke, joins });
+    while (hills.length > MAX_HILLS) { const k = hills.findIndex(h => !h.held); hills.splice(k < 0 ? 0 : k, 1); }
+  }
+  function strength() {
+    if (pen.type === 'pen' && pen.pressure > 0) return Math.pow(clamp(pen.pressure, 0, 1), CURVE);
+    const start = pen.type === 'touch' ? TOUCH : CLICK;
+    if (reduce) return .6;
+    return start + (1 - start) * Math.min((performance.now() - pen.since) / 1000 / HOLD_TO_GROW, 1);
+  }
+  function press() {
+    if (!hills.some(h => h.held)) stroke++;
+    retracing = false;
+    dragX = hover.tx; dragY = hover.ty;
+    raise(hover.tx, hover.ty, strength(), false);
+  }
+  // Dragging a press along draws it out like a brush; going back over the stroke adds nothing.
+  function drag() {
+    const last = hills[hills.length - 1];
+    if (!last || !last.held) return;
+    const x = hover.tx, y = hover.ty, px0 = dragX, py0 = dragY;
+    dragX = x; dragY = y;
+    if (Math.hypot(x - last.x, y - last.y) < hillRadius(last) * .5) return;
+    if (hills.some(h => h.held && Math.hypot(x - h.x, y - h.y) < hillRadius(h) * .25)) { retracing = true; return; }
+    const s = strength();
+    if (retracing) raise(px0, py0, s, false);
+    retracing = false;
+    raise(x, y, s, true);
+  }
+  function release() {
+    pen.down = false;
+    for (const h of hills) h.held = false;
+    if (reduce) hills.length = 0;
+  }
+
+  function step(dt) {
+    if (intro < 1) intro = Math.min(1, intro + dt / INTRO);
+
+    const lx = hover.x, ly = hover.y;
+    const follow = reduce ? 1 : 1 - Math.exp(-dt / HOVER_LAG);
+    hover.x += (hover.tx - hover.x) * follow; hover.y += (hover.ty - hover.y) * follow;
+    if (Math.hypot(hover.tx - hover.x, hover.ty - hover.y) < .05) { hover.x = hover.tx; hover.y = hover.ty; }
+    const shown = hover.shown ? 1 : 0;
+    hover.amt += (shown - hover.amt) * (reduce ? 1 : 1 - Math.exp(-dt / .2));
+    if (Math.abs(shown - hover.amt) < .002) hover.amt = shown;
+
+    // Moving fast stirs the dots fully; stopping lets them spring back, overshooting a little.
+    if (reduce) { stir = stirSpeed = velX = velY = 0; }
+    else {
+      const sm = 1 - Math.exp(-dt / .05);
+      velX += ((hover.x - lx) / dt - velX) * sm; velY += ((hover.y - ly) / dt - velY) * sm;
+      const speed = Math.hypot(velX, velY);
+      if (speed > 1) { headX = velX / speed; headY = velY / speed; }
+      if (speed < .5) { velX = 0; velY = 0; }
+      const target = Math.min(speed / (HOVER_R * K * 10), 1) * hover.amt;
+      const omega = 8 / SETTLE, damping = 1 - .9 * BOUNCE;
+      const n = Math.max(1, Math.ceil(dt * 240)), h = dt / n;
+      for (let q = 0; q < n; q++) {
+        stirSpeed += (omega * omega * (target - stir) - 2 * damping * omega * stirSpeed) * h;
+        stir += stirSpeed * h;
+      }
+      if (target === 0 && Math.abs(stir) < .002 && Math.abs(stirSpeed) < .02) { stir = 0; stirSpeed = 0; }
+    }
+
+    // The dots between hand the yellow over to the one now nearest the pointer.
+    updateCursor();
+    const turn = reduce ? 1 : 1 - Math.exp(-dt / .05);
+    for (const d of cursorDots) {
+      const t = isTarget(d) ? 1 : 0;
+      d.a += (t - d.a) * turn;
+      if (Math.abs(t - d.a) < .01) d.a = t;
+    }
+    for (let q = cursorDots.length - 1; q >= 0; q--) if (cursorDots[q].a === 0 && !isTarget(cursorDots[q])) cursorDots.splice(q, 1);
+
+    pressure = pen.down ? strength() : 0;
+    if (pen.down) { const last = hills[hills.length - 1]; if (last && last.held) last.peak = reduce ? pressure : Math.max(last.peak, pressure); }
+    shownPressure += (pressure - shownPressure) * (reduce ? 1 : 1 - Math.exp(-dt / .06));
+    if (Math.abs(pressure - shownPressure) < .002) shownPressure = pressure;
+
+    const rise = reduce ? 1 : 1 - Math.exp(-dt / RISE), fade = Math.exp(-Math.LN2 * dt / HALF_LIFE);
+    for (let q = hills.length - 1; q >= 0; q--) {
+      const h = hills[q];
+      // A quick tap still climbs to its peak before it starts to sink.
+      if (!h.held && h.amount >= h.peak * .97) h.fading = true;
+      if (h.fading) h.amount = h.amount * fade - TAIL * dt;
+      else h.amount += (h.peak - h.amount) * rise;
+      if (h.fading && h.amount * HILL_H < .5) hills.splice(q, 1);
+    }
+  }
+
+  function settled() {
+    if (reduce) return true;   // every change is drawn at once, as it happens
+    if (intro < 1 || pen.down || hills.length) return false;
+    if (hover.x !== hover.tx || hover.y !== hover.ty || hover.amt !== (hover.shown ? 1 : 0)) return false;
+    if (stir !== 0 || stirSpeed !== 0 || shownPressure !== pressure) return false;
+    return cursorDots.every(d => d.a === (isTarget(d) ? 1 : 0));
+  }
+
+  /* ---------- Drawing ---------- */
+  let a0, a1, b0, b1;   // the rows and columns where anything stands above the flat
+  function reach(x0, y0, x1, y1) {
+    const c0 = Math.max(0, Math.floor((x0 - ox) / S) - i0), c1 = Math.min(cols - 1, Math.ceil((x1 - ox) / S) - i0);
+    const r0 = Math.max(0, Math.floor((y0 - oy) / S) - j0), r1 = Math.min(rows - 1, Math.ceil((y1 - oy) / S) - j0);
+    if (r0 < a0) a0 = r0; if (r1 > a1) a1 = r1; if (c0 < b0) b0 = c0; if (c1 > b1) b1 = c1;
+    return [c0, c1, r0, r1];
+  }
+
+  // A stroke's hills join into one ridge: as high as the highest of them there.
+  function ridge(tip, tail) {
+    const far = 2 * Math.max(tip.r, tail.r);
+    const [c0, c1, r0, r1] = reach(Math.min(tip.x, tail.x) - far, Math.min(tip.y, tail.y) - far, Math.max(tip.x, tail.x) + far, Math.max(tip.y, tail.y) + far);
+    const wx = tip.x - tail.x, wy = tip.y - tail.y, len2 = wx * wx + wy * wy;
+    for (let r = r0; r <= r1; r++) {
+      const y = gy(r);
+      for (let c = c0; c <= c1; c++) {
+        const x = gx(c);
+        const t = len2 > 1e-6 ? clamp(((x - tail.x) * wx + (y - tail.y) * wy) / len2, 0, 1) : 1;
+        const dx = x - tail.x - wx * t, dy = y - tail.y - wy * t, rad = tail.r + (tip.r - tail.r) * t;
+        const d2 = (dx * dx + dy * dy) / (rad * rad);
+        if (d2 < 4) {
+          const v = (tail.a + (tip.a - tail.a) * t) * Math.exp(-3 * d2), k = r * cols + c;
+          if (v > joined[k]) joined[k] = v;
+        }
+      }
+    }
+  }
+  // Each stroke builds on the ones before, by less the nearer it is to the full height.
+  function fold() {
+    for (let r = a0; r <= a1; r++) for (let c = b0; c <= b1; c++) {
+      const k = r * cols + c, v = joined[k];
+      if (v > 0) { built[k] += v * (1 - built[k]); joined[k] = 0; }
+    }
+  }
+
+  function draw() {
+    a0 = rows; a1 = -1; b0 = cols; b1 = -1;
+    hgt.fill(0);
+    if (hills.length) {
+      built.fill(0);
+      let prev = null, cur = hills[0].stroke;
+      for (const h of hills) {
+        if (h.stroke !== cur) { fold(); cur = h.stroke; prev = null; }
+        const end = { x: h.x, y: h.y, a: Math.max(0, h.amount), r: hillRadius(h) };
+        if (end.a > 0) ridge(end, h.joins && prev ? prev : end);
+        prev = end;
+      }
+      fold();
+      for (let r = a0; r <= a1; r++) for (let c = b0; c <= b1; c++) { const k = r * cols + c; hgt[k] = HILL_H * K * built[k]; }
+    }
+    const hoverR = HOVER_R * K, tintR = hoverR * 1.24, bumpH = HOVER_H * K * hover.amt;
+    const inv = 1 / (hoverR * hoverR), invTint = 1 / (tintR * tintR);
+    if (hover.amt > 0) {
+      const [c0, c1, r0, r1] = reach(hover.x - 2 * hoverR, hover.y - 2 * hoverR, hover.x + 2 * hoverR, hover.y + 2 * hoverR);
+      for (let r = r0; r <= r1; r++) {
+        const dy = gy(r) - hover.y;
+        for (let c = c0; c <= c1; c++) {
+          const dx = gx(c) - hover.x, s2 = (dx * dx + dy * dy) * inv;
+          if (s2 < 4) hgt[r * cols + c] += bumpH * Math.exp(-3 * s2);
+        }
+      }
+    }
+    a0 = Math.max(0, a0 - 1); b0 = Math.max(0, b0 - 1); a1 = Math.min(rows - 2, a1 + 1); b1 = Math.min(cols - 2, b1 + 1);
+
+    const highlight = (HOVER_TINT + (1 - HOVER_TINT) * shownPressure) * hover.amt;
+    const push = PUSH * K * stir, sweepX = headX * SWEEP * K * stir, sweepY = headY * SWEEP * K * stir;
+    const rMinor = DOT * K / 2, rMajor = MAJOR * K / 2, fullH = HILL_H * K;
+    // The entrance: the field spreads out from the resting pen, once.
+    let front = Infinity, band = 1, fromX = 0, fromY = 0;
+    if (intro < 1) {
+      fromX = ox + park.i * S; fromY = oy + park.j * S;
+      band = Math.max(W, H) * .45;
+      const e = 1 - Math.pow(1 - intro, 2);
+      front = e * (Math.hypot(Math.max(fromX, W - fromX), Math.max(fromY, H - fromY)) + band);
+    }
+
+    counts.fill(0);
+    let n = 0;
+    for (let r = 0; r < rows; r++) {
+      const row = r * cols, y0 = by[r], majorRow = rowMajor[r] === 1, live = r >= a0 && r <= a1;
+      for (let c = 0; c < cols; c++) {
+        const k = row + c;
+        let f = veil[k];
+        if (f < .012) continue;
+        let x = bx[c], y = y0;
+        if (front !== Infinity) { f *= smooth((front - Math.hypot(x - fromX, y - fromY)) / band); if (f < .012) continue; }
+        const major = majorRow && colMajor[c] === 1;
+        let rad = major ? rMajor : rMinor, b = major ? MAJOR_BRIGHT : BRIGHT, tint = 0;
+        if (live && c >= b0 && c <= b1) {
+          const dx = x - hover.x, dy = y - hover.y, d2 = dx * dx + dy * dy, s2 = d2 * inv;
+          // Parted from the moving pointer and swept along its way, more the closer they are.
+          if (s2 < 4 && (push !== 0 || sweepX !== 0 || sweepY !== 0)) {
+            let hold = 0;
+            for (const d of cursorDots) if (d.i === i0 + c && d.j === j0 + r) hold = d.a;
+            const len = Math.sqrt(d2), e = Math.exp(-3 * s2) * (1 - hold);
+            x += ((len > 1e-3 ? dx / len : 0) * push + sweepX) * e;
+            y += ((len > 1e-3 ? dy / len : 0) * push + sweepY) * e;
+          }
+          // Yellow around the pointer, and only there.
+          const t2 = d2 * invTint;
+          if (t2 < 2.56) {
+            let e = Math.exp(-3 * t2);
+            const s = Math.sqrt(t2);
+            if (s > 1.2) { const v = (s - 1.2) / .4; e *= 1 - v * v * (3 - 2 * v); }
+            tint = highlight * e;
+          }
+          const h = hgt[k];
+          if (h !== 0) {
+            const lift = clamp(h / fullH, -.5, 1.5);
+            rad *= Math.max(1 + lift, .2);
+            // Lit from the top left: brighter where the ground faces it.
+            const facing = ((hgt[k + 1] - h) + (hgt[k + cols] - h)) / S;
+            b *= (1 + BRIGHTENS * Math.max(lift, 0)) * (1 + SHADING * clamp(facing * .7071 * 1.5, -1, 1));
+            if (b > 1) b = 1;
+            y -= h * TILT;
+          }
+        }
+        const bucket = Math.round(f * tint * (NY - 1)) * NI + Math.round(f * (1 - tint) * b * (NI - 1));
+        if (bucket === 0) continue;
+        px[n] = x; py[n] = y; pr[n] = rad; pb[n] = bucket; n++;
+        counts[bucket]++;
+      }
+    }
+    let acc = 0;
+    for (let q = 0; q < NB; q++) { offs[q] = acc; acc += counts[q]; }
+    for (let q = 0; q < n; q++) { const k = offs[pb[q]]++; sx[k] = px[q]; sy[k] = py[q]; sr[k] = pr[q]; }
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = paperCss;
+    ctx.fillRect(0, 0, W, H);
+    let start = 0;
+    for (let q = 0; q < NB; q++) {
+      const cnt = counts[q];
+      if (!cnt) continue;
+      const end = start + cnt;
+      ctx.beginPath();
+      for (let k = start; k < end; k++) { const rr = sr[k], x = sx[k], y = sy[k]; ctx.moveTo(x + rr, y); ctx.arc(x, y, rr, 0, 6.2832); }
+      ctx.fillStyle = fills[q];
+      ctx.fill();
+      start = end;
+    }
+
+    // The pen's dot: the grid's dot nearest the pointer, solid yellow, with a little paper around it.
+    const penR = PEN_R * K * (1 - .4 * shownPressure);
+    for (const d of cursorDots) {
+      const c = d.i - i0, r = d.j - j0;
+      if (d.a <= 0 || c < 0 || r < 0 || c >= cols || r >= rows) continue;
+      let a = d.a * Math.min(1, hover.amt * 1.4) * smooth((fadeAt(gy(r)) - .12) / .38);
+      if (front !== Infinity) a *= smooth(front / band);
+      if (a <= 0) continue;
+      const x = bx[c], y = by[r] - hgt[r * cols + c] * TILT;
+      const base = (colMajor[c] && rowMajor[r] ? rMajor : rMinor), rad = base + (penR - base) * d.a;
+      ctx.globalAlpha = a;
+      ctx.fillStyle = paperCss;
+      ctx.beginPath(); ctx.arc(x, y, rad + PEN_RING * K * d.a, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = yellowCss;
+      ctx.beginPath(); ctx.arc(x, y, rad, 0, 6.2832); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  /* ---------- Frames: only while something moves ---------- */
+  let raf = 0, last = 0, onScreen = true;
+  function frame(now) {
+    raf = 0;
+    const dt = last ? clamp((now - last) / 1000, .001, .05) : 1 / 60;
+    last = now;
+    step(dt);
+    draw();
+    if (settled()) last = 0; else kick();
+  }
+  function kick() {
+    if (!raf && onScreen && !document.hidden) raf = requestAnimationFrame(frame);
+  }
+  function rebuild() { build(); draw(); kick(); }
+
+  /* ---------- The pointer is the pen ---------- */
+  const local = e => { const b = canvas.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+  const onControl = e => !!(e.target && e.target.closest && e.target.closest('a, button, h1'));
+  const hideCursor = on => { if (on !== root.hasAttribute('data-pen')) root.toggleAttribute('data-pen', on); };
+
+  window.addEventListener('pointermove', e => {
+    if (!e.isPrimary) return;
+    const [X, Y] = local(e);
+    if (e.pointerType === 'touch') {
+      if (!pen.down || e.pointerId !== pen.id) return;
+    } else {
+      // Only where the dots are strong enough for the yellow one to stand in for the cursor.
+      hideCursor(fadeAt(Y) >= .5);
+    }
+    if (pen.down && e.pointerId === pen.id) {
+      pen.pressure = e.pressure;
+      aim(X, Y); drag();
+    } else if (fadeAt(Y) >= .5) aim(X, Y);
+    else return;
+    kick();
+  }, { passive: true });
+
+  window.addEventListener('pointerdown', e => {
+    if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0) || onControl(e)) return;
+    const [X, Y] = local(e);
+    if (fadeAt(Y) < .1) return;
+    pen.down = true; pen.id = e.pointerId; pen.type = e.pointerType; pen.pressure = e.pressure; pen.since = performance.now();
+    aim(X, Y); press();
+    if (e.pointerType !== 'touch') { try { stage.setPointerCapture(e.pointerId); } catch (_) {} }
+    if (hint.hasAttribute('data-on')) {
+      hint.removeAttribute('data-on');
+      setTimeout(() => { layVeil(); if (!raf) draw(); }, reduce ? 0 : 380);
+    }
+    kick();
+  });
+  // Pressing the ground shouldn't start selecting the words on it.
+  window.addEventListener('mousedown', e => {
+    if (e.button === 0 && !onControl(e) && fadeAt(local(e)[1]) >= .1) e.preventDefault();
+  });
+  const lift = e => {
+    if (!pen.down || e.pointerId !== pen.id) return;
+    release();
+    kick(); if (reduce) draw();
+  };
+  window.addEventListener('pointerup', lift);
+  window.addEventListener('pointercancel', lift);
+  window.addEventListener('blur', () => { if (pen.down) { release(); kick(); } });
+  root.addEventListener('pointerleave', () => hideCursor(false));
+
+  /* ---------- Theme, size, visibility ---------- */
+  themeBtn.addEventListener('click', () => {
+    root.dataset.theme = theme() === 'light' ? 'dark' : 'light';
+    try { localStorage.setItem('wdrive-theme', theme()); } catch (e) {}
+    retheme();
+    draw();
+  });
+
+  let sizing = 0;
+  const resized = () => { if (!sizing) sizing = requestAnimationFrame(() => { sizing = 0; rebuild(); }); };
+  if ('ResizeObserver' in window) {
+    let first = true;
+    const ro = new ResizeObserver(() => { if (first) { first = false; return; } resized(); });
+    ro.observe(stage);
+  }
+  window.addEventListener('resize', resized);
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(([en]) => { onScreen = en.isIntersecting; if (onScreen && !settled()) kick(); }).observe(stage);
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { last = 0; if (!settled()) kick(); } });
+  const reduceChanged = e => {
+    reduce = e.matches;
+    if (reduce) { intro = 1; hills.length = 0; hover.x = hover.tx; hover.y = hover.ty; hover.amt = hover.shown ? 1 : 0; }
+    kick();
+  };
+  if (reduceQuery.addEventListener) reduceQuery.addEventListener('change', reduceChanged);
+
+  retheme();
+  build();
+  hint.setAttribute('data-on', '');
+  layVeil();
+  if (reduce) { step(1 / 60); draw(); } else { draw(); kick(); }
+})();
+</script>
+</body>
+</html>

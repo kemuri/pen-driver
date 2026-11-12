@@ -1,0 +1,694 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wdrive: a pen tablet driver for the Mac</title>
+<meta name="description" content="wdrive is a free, open source, native macOS driver for pen tablets. All the features, none of the bloat.">
+<meta name="theme-color" content="#0F0C07">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230F0C07'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23FFCD28'/%3E%3C/svg%3E">
+<script>
+  // Night unless the visitor chose day. Set before first paint, so there is no flash.
+  try {
+    if (localStorage.getItem('wdrive-theme') === 'light') {
+      document.documentElement.dataset.theme = 'light';
+      document.querySelector('meta[name="theme-color"]').content = '#F5F2EC';
+    }
+  } catch (e) {}
+</script>
+<style>
+  /* Tones between ink and paper are the ink blended toward the paper, as solid colours. */
+  :root {
+    color-scheme: dark;
+    --paper: #0F0C07; --ink: #DCD8D2; --pen: #FFCD28;
+    --stage: #191611; --soft: #24201B; --softer: #302D27; --line: #2C2923; --muted: #8E8A85; --dot: #514D48; --major: #8A8681; --wm: #383530; --wm-major: #65625C;
+    --lift: none;
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --paper: #F5F2EC; --ink: #26221C; --pen: #E39A00;
+    --stage: #ECE9E3; --soft: #E5E2DC; --softer: #DAD7D1; --line: #D8D5CF; --muted: #605C56; --dot: #B3AFA9; --major: #79756F; --wm: #CCC8C2; --wm-major: #9E9B95;
+    --lift: 0 1px 2px rgba(38, 34, 28, .25), 0 18px 28px -14px rgba(38, 34, 28, .5);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html { background: var(--paper); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 600 18px/1.3 -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  a { color: inherit; text-decoration: none; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+  ::selection { background: var(--ink); color: var(--paper); }
+
+  /* The wordmark: W D R I V E R, each letter a weight lighter than the one before. */
+  .wordmark { display: inline-block; white-space: nowrap; line-height: 1; }
+  .wordmark span:nth-child(1) { font-weight: 900; font-style: italic; letter-spacing: -.116em; }
+  .wordmark span:nth-child(2) { font-weight: 700; letter-spacing: -.0625em; }
+  .wordmark span:nth-child(3) { font-weight: 600; letter-spacing: -.04em; }
+  .wordmark span:nth-child(4) { font-weight: 500; letter-spacing: -.04em; }
+  .wordmark span:nth-child(5) { font-weight: 400; letter-spacing: -.04em; }
+  .wordmark span:nth-child(6) { font-weight: 300; letter-spacing: -.04em; }
+  .wordmark span:nth-child(7) { font-weight: 100; }
+
+  /* Every mark on the page is drawn on a grid of dots. In the SVGs each dot is a path segment of
+     no length with round ends, so a path is a list of dots and its stroke width is their size. */
+  .ico { display: block; flex: none; overflow: visible; }
+  .ico path { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
+  .glyph { display: block; overflow: visible; }
+  .glyph path { fill: none; stroke-linecap: round; }
+  .glyph .q { stroke: var(--dot); stroke-width: 1.4; }
+  .glyph .m { stroke: var(--major); stroke-width: 2.4; }
+  .glyph .l { stroke: var(--ink); stroke-width: 5; }
+  .glyph .y { stroke: var(--pen); stroke-width: 5.8; }
+
+  /* Nav */
+  .nav { display: flex; align-items: center; justify-content: space-between; padding: 28px 32px; }
+  .nav .wordmark { font-size: 27px; padding: 4px 0; }
+  .nav-links { display: flex; align-items: center; gap: 6px; }
+  .link, .toggle {
+    display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+    height: 56px; padding: 0 20px; border: 0; border-radius: 16px;
+    background: transparent; color: inherit; font: inherit; font-weight: 700; cursor: pointer;
+    transition: background-color .2s;
+  }
+  .toggle { width: 56px; padding: 0; }
+  .link:hover, .toggle:hover { background: var(--soft); }
+  .pill { background: var(--soft); margin-left: 10px; padding: 0 24px 0 22px; }
+  .pill:hover { background: var(--softer); }
+  [data-theme="light"] .ico-theme { transform: scaleX(-1); }
+
+  /* Hero */
+  .col { width: min(920px, 100% - 48px); margin-inline: auto; }
+  h1 {
+    margin: 88px 0 0;
+    font-size: clamp(36px, 11.5vw, 96px); font-weight: 700; line-height: 1; letter-spacing: -.044em;
+  }
+  .stop { display: inline-block; width: .2em; height: .2em; margin-left: .035em; border-radius: 50%; background: var(--pen); }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; margin-top: 40px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 12px;
+    height: 60px; padding: 0 26px 0 22px; border-radius: 16px;
+    font-weight: 700; white-space: nowrap;
+    transition: background-color .2s, transform .2s;
+  }
+  .primary { background: var(--ink); color: var(--paper); box-shadow: var(--lift); }
+  .primary:hover { transform: translateY(-1px); }
+  .primary:active { transform: translateY(1px); }
+  .soft { background: var(--soft); }
+  .soft:hover { background: var(--softer); }
+  .what { margin: 0 0 0 12px; font-size: 16px; line-height: 1.3; color: var(--muted); }
+
+  /* The stage: the dot field and nothing else. The gradient is what shows before the canvas draws. */
+  .stage {
+    position: relative; overflow: hidden;
+    width: min(1152px, 100% - 40px); height: clamp(400px, 49.5vw, 570px);
+    margin: 80px auto 0; border-radius: clamp(30px, 4.2vw, 48px);
+    background: radial-gradient(circle, var(--dot) 0 .9px, transparent 1.4px) 50% 50% / 11px 11px var(--stage);
+    touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .stage canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+  .stage::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--line); pointer-events: none; }
+  @media (hover: hover) and (pointer: fine) { .stage.live { cursor: none; } }
+  .hint { margin: 28px auto 0; padding: 0 24px; font-size: 13px; text-align: center; color: var(--muted); }
+
+  /* Eight features */
+  .features {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 60px 12px;
+    width: min(920px, 100% - 48px); margin: 76px auto 0; padding: 0; list-style: none;
+  }
+  .features li {
+    display: flex; flex-direction: column; align-items: center; gap: 22px;
+    font-size: 26px; line-height: 32px; letter-spacing: -.02em; text-align: center;
+  }
+
+  /* Once more, then the end of the page */
+  .cta { display: flex; flex-direction: column; align-items: center; gap: 24px; margin-top: 104px; }
+  .req { margin: 0; font-size: 13px; color: var(--muted); }
+  footer { display: flex; flex-direction: column; align-items: center; margin-top: 112px; overflow: hidden; }
+  .tile {
+    display: grid; place-items: center; width: 60px; height: 40px; border-radius: 12px;
+    background: var(--soft); color: var(--muted); transition: background-color .2s, color .2s;
+  }
+  .tile:hover { background: var(--softer); color: var(--ink); }
+  /* The wordmark again, enormous and faint, sampled onto a dot grid: the heavier the letter, the
+     bigger its dots. The bottom edge of the page cuts it off. */
+  .giant { width: min(1152px, 100% - 40px); margin-top: 48px; overflow: hidden; }
+  .giant svg { display: block; width: 100%; height: auto; }
+  .giant path { fill: none; stroke: var(--wm); stroke-linecap: round; }
+  .giant .b { stroke: var(--wm-major); }
+
+  @media (max-width: 900px) {
+    .features li { font-size: 21px; line-height: 26px; }
+    .pill { display: none; }
+  }
+  @media (max-width: 640px) {
+    .nav { padding: 20px; }
+    .nav .wordmark { font-size: 24px; }
+    .link span { display: none; }
+    .link, .toggle { height: 46px; padding: 0 12px; border-radius: 14px; background: var(--soft); }
+    .toggle { width: 52px; }
+    .col { width: calc(100% - 40px); }
+    h1 { margin-top: 36px; text-wrap: balance; }
+    h1 br { display: none; }
+    .actions { margin-top: 30px; gap: 16px 12px; }
+    .btn { height: 54px; padding: 0 20px 0 18px; border-radius: 15px; font-size: 17px; gap: 10px; }
+    .actions .soft { display: none; }
+    .what { margin-left: 4px; }
+    .stage { margin-top: 44px; }
+    .hint { margin-top: 22px; }
+    .features { grid-template-columns: repeat(2, 1fr); gap: 44px 8px; margin-top: 60px; width: calc(100% - 32px); }
+    .features li { gap: 16px; font-size: 19px; line-height: 24px; }
+    .cta { margin-top: 76px; }
+    footer { margin-top: 84px; }
+    .giant { margin-top: 36px; }
+    .giant path { stroke: var(--dot); }
+    .giant .b { stroke: var(--major); }
+  }
+
+  /* One short entrance. */
+  @media (prefers-reduced-motion: no-preference) {
+    .stage { animation: arrive .7s cubic-bezier(.2, .7, .2, 1) both; }
+    @keyframes arrive { from { opacity: 0; transform: translateY(20px); } }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+
+<header class="nav">
+  <div class="wordmark" role="img" aria-label="wdrive"><span aria-hidden="true">W</span><span aria-hidden="true">D</span><span aria-hidden="true">R</span><span aria-hidden="true">I</span><span aria-hidden="true">V</span><span aria-hidden="true">E</span><span aria-hidden="true">R</span></div>
+  <nav class="nav-links" aria-label="Site">
+    <a class="link" href="https://github.com/kemuri/pen-driver" aria-label="wdrive on GitHub"><svg class="ico ico-code" viewBox="0 0 36 20" width="36" height="20" aria-hidden="true"><path d="M9.5 1.5h.01M25.5 1.5h.01M5.5 5.5h.01M29.5 5.5h.01M1.5 9.5h.01M17.5 9.5h.01M33.5 9.5h.01M5.5 13.5h.01M29.5 13.5h.01M9.5 17.5h.01M25.5 17.5h.01"/></svg><span>GitHub</span></a>
+    <button class="toggle" id="theme" type="button" aria-label="Switch to the day palette"><svg class="ico ico-theme" viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><path d="M9.5 1.5h.01M13.5 1.5h.01M17.5 1.5h.01M5.5 5.5h.01M9.5 5.5h.01M13.5 5.5h.01M21.5 5.5h.01M1.5 9.5h.01M5.5 9.5h.01M9.5 9.5h.01M13.5 9.5h.01M25.5 9.5h.01M1.5 13.5h.01M5.5 13.5h.01M9.5 13.5h.01M13.5 13.5h.01M25.5 13.5h.01M1.5 17.5h.01M5.5 17.5h.01M9.5 17.5h.01M13.5 17.5h.01M25.5 17.5h.01M5.5 21.5h.01M9.5 21.5h.01M13.5 21.5h.01M21.5 21.5h.01M9.5 25.5h.01M13.5 25.5h.01M17.5 25.5h.01"/></svg></button>
+    <a class="link pill" href="https://github.com/kemuri/pen-driver/releases/latest"><svg class="ico ico-download" viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><path d="M13.5 1.5h.01M13.5 5.5h.01M13.5 9.5h.01M5.5 13.5h.01M13.5 13.5h.01M21.5 13.5h.01M9.5 17.5h.01M13.5 17.5h.01M17.5 17.5h.01M13.5 21.5h.01M1.5 25.5h.01M5.5 25.5h.01M9.5 25.5h.01M13.5 25.5h.01M17.5 25.5h.01M21.5 25.5h.01M25.5 25.5h.01"/></svg><span>Download for Mac</span></a>
+  </nav>
+</header>
+
+<main>
+  <div class="col">
+    <h1>All the features,<br> none of the bloat<span class="stop" aria-hidden="true"></span></h1>
+    <div class="actions">
+      <a class="btn primary" href="https://github.com/kemuri/pen-driver/releases/latest"><svg class="ico ico-download" viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><path d="M13.5 1.5h.01M13.5 5.5h.01M13.5 9.5h.01M5.5 13.5h.01M13.5 13.5h.01M21.5 13.5h.01M9.5 17.5h.01M13.5 17.5h.01M17.5 17.5h.01M13.5 21.5h.01M1.5 25.5h.01M5.5 25.5h.01M9.5 25.5h.01M13.5 25.5h.01M17.5 25.5h.01M21.5 25.5h.01M25.5 25.5h.01"/></svg>Download for Mac</a>
+      <a class="btn soft" href="https://github.com/kemuri/pen-driver"><svg class="ico ico-code" viewBox="0 0 36 20" width="36" height="20" aria-hidden="true"><path d="M9.5 1.5h.01M25.5 1.5h.01M5.5 5.5h.01M29.5 5.5h.01M1.5 9.5h.01M17.5 9.5h.01M33.5 9.5h.01M5.5 13.5h.01M29.5 13.5h.01M9.5 17.5h.01M25.5 17.5h.01"/></svg>GitHub</a>
+      <p class="what">A driver for<br>pen tablets.</p>
+    </div>
+  </div>
+
+  <div class="stage" data-stage><canvas aria-hidden="true"></canvas></div>
+  <p class="hint">Psst… this is your tablet, and the dot is your pen. Press down.</p>
+
+  <ul class="features">
+    <li><svg class="glyph" viewBox="0 0 77 77" width="77" height="77" aria-hidden="true"><path class="q" d="M10.5 3.5h.01M17.5 3.5h.01M24.5 3.5h.01M31.5 3.5h.01M45.5 3.5h.01M52.5 3.5h.01M59.5 3.5h.01M66.5 3.5h.01M3.5 10.5h.01M10.5 10.5h.01M17.5 10.5h.01M24.5 10.5h.01M31.5 10.5h.01M38.5 10.5h.01M45.5 10.5h.01M52.5 10.5h.01M59.5 10.5h.01M66.5 10.5h.01M73.5 10.5h.01M38.5 17.5h.01M10.5 24.5h.01M17.5 24.5h.01M24.5 24.5h.01M38.5 24.5h.01M52.5 24.5h.01M59.5 24.5h.01M66.5 24.5h.01M10.5 31.5h.01M24.5 31.5h.01M38.5 31.5h.01M52.5 31.5h.01M59.5 31.5h.01M66.5 31.5h.01M10.5 38.5h.01M17.5 38.5h.01M24.5 38.5h.01M52.5 38.5h.01M59.5 38.5h.01M66.5 38.5h.01M38.5 45.5h.01M3.5 52.5h.01M10.5 52.5h.01M24.5 52.5h.01M31.5 52.5h.01M38.5 52.5h.01M45.5 52.5h.01M52.5 52.5h.01M66.5 52.5h.01M73.5 52.5h.01M3.5 59.5h.01M31.5 59.5h.01M38.5 59.5h.01M45.5 59.5h.01M73.5 59.5h.01M3.5 66.5h.01M10.5 66.5h.01M17.5 66.5h.01M24.5 66.5h.01M31.5 66.5h.01M38.5 66.5h.01M45.5 66.5h.01M52.5 66.5h.01M59.5 66.5h.01M66.5 66.5h.01M73.5 66.5h.01M10.5 73.5h.01M17.5 73.5h.01M24.5 73.5h.01M31.5 73.5h.01M45.5 73.5h.01M52.5 73.5h.01M59.5 73.5h.01M66.5 73.5h.01"/><path class="m" d="M3.5 3.5h.01M38.5 3.5h.01M73.5 3.5h.01M38.5 38.5h.01M3.5 73.5h.01M38.5 73.5h.01M73.5 73.5h.01"/><path class="l" d="M3.5 17.5h.01M10.5 17.5h.01M17.5 17.5h.01M24.5 17.5h.01M31.5 17.5h.01M45.5 17.5h.01M52.5 17.5h.01M59.5 17.5h.01M66.5 17.5h.01M73.5 17.5h.01M3.5 24.5h.01M31.5 24.5h.01M45.5 24.5h.01M73.5 24.5h.01M3.5 31.5h.01M31.5 31.5h.01M45.5 31.5h.01M73.5 31.5h.01M3.5 38.5h.01M31.5 38.5h.01M45.5 38.5h.01M73.5 38.5h.01M3.5 45.5h.01M10.5 45.5h.01M17.5 45.5h.01M24.5 45.5h.01M31.5 45.5h.01M45.5 45.5h.01M52.5 45.5h.01M59.5 45.5h.01M66.5 45.5h.01M73.5 45.5h.01M17.5 52.5h.01M59.5 52.5h.01M10.5 59.5h.01M17.5 59.5h.01M24.5 59.5h.01M52.5 59.5h.01M59.5 59.5h.01M66.5 59.5h.01"/><path class="y" d="M17.5 31.5h.01"/></svg><span>Multi-display<br>mapping</span></li>
+    <li><svg class="glyph" viewBox="0 0 77 77" width="77" height="77" aria-hidden="true"><path class="q" d="M10.5 3.5h.01M17.5 3.5h.01M59.5 3.5h.01M66.5 3.5h.01M3.5 10.5h.01M10.5 10.5h.01M24.5 10.5h.01M31.5 10.5h.01M38.5 10.5h.01M45.5 10.5h.01M52.5 10.5h.01M66.5 10.5h.01M73.5 10.5h.01M3.5 17.5h.01M17.5 17.5h.01M24.5 17.5h.01M31.5 17.5h.01M38.5 17.5h.01M45.5 17.5h.01M52.5 17.5h.01M59.5 17.5h.01M73.5 17.5h.01M10.5 24.5h.01M17.5 24.5h.01M24.5 24.5h.01M31.5 24.5h.01M38.5 24.5h.01M45.5 24.5h.01M52.5 24.5h.01M59.5 24.5h.01M66.5 24.5h.01M10.5 31.5h.01M17.5 31.5h.01M24.5 31.5h.01M31.5 31.5h.01M38.5 31.5h.01M45.5 31.5h.01M52.5 31.5h.01M59.5 31.5h.01M66.5 31.5h.01M10.5 38.5h.01M17.5 38.5h.01M24.5 38.5h.01M31.5 38.5h.01M45.5 38.5h.01M52.5 38.5h.01M59.5 38.5h.01M66.5 38.5h.01M10.5 45.5h.01M17.5 45.5h.01M24.5 45.5h.01M31.5 45.5h.01M38.5 45.5h.01M45.5 45.5h.01M52.5 45.5h.01M59.5 45.5h.01M66.5 45.5h.01M10.5 52.5h.01M17.5 52.5h.01M24.5 52.5h.01M31.5 52.5h.01M38.5 52.5h.01M45.5 52.5h.01M52.5 52.5h.01M59.5 52.5h.01M66.5 52.5h.01M3.5 59.5h.01M17.5 59.5h.01M24.5 59.5h.01M31.5 59.5h.01M38.5 59.5h.01M45.5 59.5h.01M52.5 59.5h.01M59.5 59.5h.01M73.5 59.5h.01M3.5 66.5h.01M10.5 66.5h.01M24.5 66.5h.01M31.5 66.5h.01M38.5 66.5h.01M45.5 66.5h.01M52.5 66.5h.01M66.5 66.5h.01M73.5 66.5h.01M10.5 73.5h.01M17.5 73.5h.01M59.5 73.5h.01M66.5 73.5h.01"/><path class="m" d="M3.5 3.5h.01M73.5 3.5h.01M38.5 38.5h.01M3.5 73.5h.01M73.5 73.5h.01"/><path class="l" d="M24.5 3.5h.01M31.5 3.5h.01M38.5 3.5h.01M45.5 3.5h.01M52.5 3.5h.01M17.5 10.5h.01M59.5 10.5h.01M10.5 17.5h.01M3.5 24.5h.01M73.5 24.5h.01M3.5 31.5h.01M73.5 31.5h.01M3.5 38.5h.01M73.5 38.5h.01M3.5 45.5h.01M73.5 45.5h.01M3.5 52.5h.01M73.5 52.5h.01M10.5 59.5h.01M66.5 59.5h.01M17.5 66.5h.01M59.5 66.5h.01M24.5 73.5h.01M31.5 73.5h.01M38.5 73.5h.01M45.5 73.5h.01M52.5 73.5h.01"/><path class="y" d="M66.5 17.5h.01"/></svg><span>Circles<br>stay round</span></li>
+    <li><svg class="glyph" viewBox="0 0 77 77" width="77" height="77" aria-hidden="true"><path class="q" d="M10.5 3.5h.01M17.5 3.5h.01M24.5 3.5h.01M31.5 3.5h.01M45.5 3.5h.01M52.5 3.5h.01M59.5 3.5h.01M66.5 3.5h.01M3.5 10.5h.01M10.5 10.5h.01M17.5 10.5h.01M24.5 10.5h.01M31.5 10.5h.01M45.5 10.5h.01M52.5 10.5h.01M59.5 10.5h.01M66.5 10.5h.01M73.5 10.5h.01M3.5 17.5h.01M10.5 17.5h.01M17.5 17.5h.01M24.5 17.5h.01M31.5 17.5h.01M45.5 17.5h.01M52.5 17.5h.01M59.5 17.5h.01M66.5 17.5h.01M73.5 17.5h.01M3.5 24.5h.01M10.5 24.5h.01M17.5 24.5h.01M24.5 24.5h.01M31.5 24.5h.01M38.5 24.5h.01M45.5 24.5h.01M52.5 24.5h.01M59.5 24.5h.01M66.5 24.5h.01M73.5 24.5h.01M3.5 31.5h.01M10.5 31.5h.01M17.5 31.5h.01M24.5 31.5h.01M31.5 31.5h.01M38.5 31.5h.01M45.5 31.5h.01M52.5 31.5h.01M59.5 31.5h.01M66.5 31.5h.01M73.5 31.5h.01M24.5 38.5h.01M31.5 38.5h.01M45.5 38.5h.01M52.5 38.5h.01M3.5 45.5h.01M10.5 45.5h.01M17.5 45.5h.01M24.5 45.5h.01M31.5 45.5h.01M38.5 45.5h.01M45.5 45.5h.01M52.5 45.5h.01M59.5 45.5h.01M66.5 45.5h.01M73.5 45.5h.01M3.5 52.5h.01M10.5 52.5h.01M17.5 52.5h.01M24.5 52.5h.01M31.5 52.5h.01M38.5 52.5h.01M45.5 52.5h.01M52.5 52.5h.01M59.5 52.5h.01M66.5 52.5h.01M73.5 52.5h.01M3.5 59.5h.01M10.5 59.5h.01M17.5 59.5h.01M24.5 59.5h.01M31.5 59.5h.01M45.5 59.5h.01M52.5 59.5h.01M59.5 59.5h.01M66.5 59.5h.01M73.5 59.5h.01M3.5 66.5h.01M10.5 66.5h.01M17.5 66.5h.01M24.5 66.5h.01M31.5 66.5h.01M45.5 66.5h.01M52.5 66.5h.01M59.5 66.5h.01M66.5 66.5h.01M73.5 66.5h.01M10.5 73.5h.01M17.5 73.5h.01M24.5 73.5h.01M31.5 73.5h.01M45.5 73.5h.01M52.5 73.5h.01M59.5 73.5h.01M66.5 73.5h.01"/><path class="m" d="M3.5 3.5h.01M73.5 3.5h.01M3.5 73.5h.01M73.5 73.5h.01"/><path class="l" d="M38.5 3.5h.01M38.5 10.5h.01M38.5 17.5h.01M3.5 38.5h.01M10.5 38.5h.01M17.5 38.5h.01M59.5 38.5h.01M66.5 38.5h.01M73.5 38.5h.01M38.5 59.5h.01M38.5 66.5h.01M38.5 73.5h.01"/><path class="y" d="M38.5 38.5h.01"/></svg><span>Taps that<br>stay taps</span></li>
+    <li><svg class="glyph" viewBox="0 0 77 77" width="77" height="77" aria-hidden="true"><path class="q" d="M10.5 3.5h.01M17.5 3.5h.01M24.5 3.5h.01M31.5 3.5h.01M45.5 3.5h.01M52.5 3.5h.01M59.5 3.5h.01M66.5 3.5h.01M3.5 10.5h.01M10.5 10.5h.01M17.5 10.5h.01M24.5 10.5h.01M31.5 10.5h.01M38.5 10.5h.01M45.5 10.5h.01M52.5 10.5h.01M59.5 10.5h.01M66.5 10.5h.01M73.5 10.5h.01M3.5 17.5h.01M10.5 17.5h.01M17.5 17.5h.01M24.5 17.5h.01M31.5 17.5h.01M45.5 17.5h.01M52.5 17.5h.01M59.5 17.5h.01M66.5 17.5h.01M73.5 17.5h.01M3.5 24.5h.01M10.5 24.5h.01M17.5 24.5h.01M24.5 24.5h.01M38.5 24.5h.01M52.5 24.5h.01M59.5 24.5h.01M66.5 24.5h.01M73.5 24.5h.01M3.5 31.5h.01M10.5 31.5h.01M17.5 31.5h.01M24.5 31.5h.01M38.5 31.5h.01M52.5 31.5h.01M59.5 31.5h.01M66.5 31.5h.01M73.5 31.5h.01M10.5 38.5h.01M17.5 38.5h.01M31.5 38.5h.01M45.5 38.5h.01M59.5 38.5h.01M66.5 38.5h.01M3.5 45.5h.01M10.5 45.5h.01M17.5 45.5h.01M31.5 45.5h.01M38.5 45.5h.01M45.5 45.5h.01M59.5 45.5h.01M66.5 45.5h.01M73.5 45.5h.01M3.5 52.5h.01M10.5 52.5h.01M24.5 52.5h.01M31.5 52.5h.01M38.5 52.5h.01M45.5 52.5h.01M52.5 52.5h.01M66.5 52.5h.01M73.5 52.5h.01M17.5 59.5h.01M24.5 59.5h.01M31.5 59.5h.01M38.5 59.5h.01M45.5 59.5h.01M52.5 59.5h.01M59.5 59.5h.01M3.5 66.5h.01M10.5 66.5h.01M17.5 66.5h.01M24.5 66.5h.01M31.5 66.5h.01M38.5 66.5h.01M45.5 66.5h.01M52.5 66.5h.01M59.5 66.5h.01M66.5 66.5h.01M73.5 66.5h.01M10.5 73.5h.01M17.5 73.5h.01M24.5 73.5h.01M31.5 73.5h.01M45.5 73.5h.01M52.5 73.5h.01M59.5 73.5h.01M66.5 73.5h.01"/><path class="m" d="M3.5 3.5h.01M38.5 3.5h.01M73.5 3.5h.01M3.5 38.5h.01M38.5 38.5h.01M73.5 38.5h.01M3.5 73.5h.01M38.5 73.5h.01M73.5 73.5h.01"/><path class="l" d="M31.5 24.5h.01M45.5 24.5h.01M31.5 31.5h.01M45.5 31.5h.01M24.5 38.5h.01M52.5 38.5h.01M24.5 45.5h.01M52.5 45.5h.01M17.5 52.5h.01M59.5 52.5h.01M3.5 59.5h.01M10.5 59.5h.01M66.5 59.5h.01M73.5 59.5h.01"/><path class="y" d="M38.5 17.5h.01"/></svg><span>Pressure<br>and tilt</span></li>
+    <li><svg class="glyph" viewBox="0 0 77 77" width="77" height="77" aria-hidden="true"><path class="q" d="M10.5 3.5h.01M17.5 3.5h.01M24.5 3.5h.01M31.5 3.5h.01M45.5 3.5h.01M52.5 3.5h.01M59.5 3.5h.01M3.5 10.5h.01M10.5 10.5h.01M17.5 10.5h.01M24.5 10.5h.01M31.5 10.5h.01M38.5 10.5h.01M45.5 10.5h.01M52.5 10.5h.01M3.5 17.5h.01M10.5 17.5h.01M17.5 17.5h.01M24.5 17.5h.01M31.5 17.5h.01M38.5 17.5h.01M45.5 17.5h.01M73.5 17.5h.01M3.5 24.5h.01M10.5 24.5h.01M17.5 24.5h.01M24.5 24.5h.01M31.5 24.5h.01M38.5 24.5h.01M66.5 24.5h.01M73.5 24.5h.01M3.5 31.5h.01M10.5 31.5h.01M17.5 31.5h.01M24.5 31.5h.01M31.5 31.5h.01M59.5 31.5h.01M66.5 31.5h.01M73.5 31.5h.01M10.5 38.5h.01M17.5 38.5h.01M24.5 38.5h.01M52.5 38.5h.01M59.5 38.5h.01M66.5 38.5h.01M3.5 45.5h.01M10.5 45.5h.01M17.5 45.5h.01M45.5 45.5h.01M52.5 45.5h.01M59.5 45.5h.01M66.5 45.5h.01M73.5 45.5h.01M3.5 52.5h.01M10.5 52.5h.01M38.5 52.5h.01M45.5 52.5h.01M52.5 52.5h.01M59.5 52.5h.01M66.5 52.5h.01M73.5 52.5h.01M3.5 59.5h.01M24.5 59.5h.01M31.5 59.5h.01M38.5 59.5h.01M45.5 59.5h.01M52.5 59.5h.01M59.5 59.5h.01M66.5 59.5h.01M73.5 59.5h.01M3.5 66.5h.01M17.5 66.5h.01M24.5 66.5h.01M31.5 66.5h.01M38.5 66.5h.01M45.5 66.5h.01M52.5 66.5h.01M59.5 66.5h.01M66.5 66.5h.01M73.5 66.5h.01M10.5 73.5h.01M17.5 73.5h.01M24.5 73.5h.01M31.5 73.5h.01M45.5 73.5h.01M52.5 73.5h.01M59.5 73.5h.01M66.5 73.5h.01"/><path class="m" d="M3.5 3.5h.01M38.5 3.5h.01M3.5 38.5h.01M73.5 38.5h.01M38.5 73.5h.01M73.5 73.5h.01"/><path class="l" d="M66.5 3.5h.01M73.5 3.5h.01M59.5 10.5h.01M66.5 10.5h.01M73.5 10.5h.01M52.5 17.5h.01M59.5 17.5h.01M66.5 17.5h.01M45.5 24.5h.01M59.5 24.5h.01M38.5 31.5h.01M45.5 31.5h.01M52.5 31.5h.01M31.5 38.5h.01M38.5 38.5h.01M45.5 38.5h.01M24.5 45.5h.01M31.5 45.5h.01M38.5 45.5h.01M17.5 52.5h.01M24.5 52.5h.01M31.5 52.5h.01M10.5 59.5h.01M17.5 59.5h.01M10.5 66.5h.01M3.5 73.5h.01"/><path class="y" d="M52.5 24.5h.01"/></svg><span>Mappable<br>pen buttons</span></li>
+    <li><svg class="glyph" viewBox="0 0 77 77" width="77" height="77" aria-hidden="true"><path class="q" d="M10.5 3.5h.01M17.5 3.5h.01M24.5 3.5h.01M31.5 3.5h.01M45.5 3.5h.01M52.5 3.5h.01M59.5 3.5h.01M66.5 3.5h.01M3.5 10.5h.01M10.5 10.5h.01M17.5 10.5h.01M24.5 10.5h.01M31.5 10.5h.01M38.5 10.5h.01M45.5 10.5h.01M52.5 10.5h.01M59.5 10.5h.01M66.5 10.5h.01M73.5 10.5h.01M3.5 17.5h.01M10.5 17.5h.01M17.5 17.5h.01M31.5 17.5h.01M45.5 17.5h.01M59.5 17.5h.01M66.5 17.5h.01M73.5 17.5h.01M3.5 24.5h.01M10.5 24.5h.01M31.5 24.5h.01M38.5 24.5h.01M45.5 24.5h.01M66.5 24.5h.01M73.5 24.5h.01M3.5 31.5h.01M17.5 31.5h.01M31.5 31.5h.01M45.5 31.5h.01M59.5 31.5h.01M73.5 31.5h.01M10.5 38.5h.01M17.5 38.5h.01M31.5 38.5h.01M45.5 38.5h.01M59.5 38.5h.01M66.5 38.5h.01M3.5 45.5h.01M17.5 45.5h.01M31.5 45.5h.01M45.5 45.5h.01M59.5 45.5h.01M73.5 45.5h.01M3.5 52.5h.01M10.5 52.5h.01M31.5 52.5h.01M38.5 52.5h.01M45.5 52.5h.01M66.5 52.5h.01M73.5 52.5h.01M3.5 59.5h.01M10.5 59.5h.01M17.5 59.5h.01M31.5 59.5h.01M45.5 59.5h.01M59.5 59.5h.01M66.5 59.5h.01M73.5 59.5h.01M3.5 66.5h.01M10.5 66.5h.01M17.5 66.5h.01M24.5 66.5h.01M31.5 66.5h.01M38.5 66.5h.01M45.5 66.5h.01M52.5 66.5h.01M59.5 66.5h.01M66.5 66.5h.01M73.5 66.5h.01M10.5 73.5h.01M17.5 73.5h.01M24.5 73.5h.01M31.5 73.5h.01M45.5 73.5h.01M52.5 73.5h.01M59.5 73.5h.01M66.5 73.5h.01"/><path class="m" d="M3.5 3.5h.01M73.5 3.5h.01M38.5 38.5h.01M3.5 73.5h.01M73.5 73.5h.01"/><path class="l" d="M38.5 3.5h.01M24.5 17.5h.01M38.5 17.5h.01M52.5 17.5h.01M17.5 24.5h.01M24.5 24.5h.01M52.5 24.5h.01M59.5 24.5h.01M10.5 31.5h.01M24.5 31.5h.01M38.5 31.5h.01M52.5 31.5h.01M66.5 31.5h.01M24.5 38.5h.01M52.5 38.5h.01M73.5 38.5h.01M10.5 45.5h.01M24.5 45.5h.01M38.5 45.5h.01M52.5 45.5h.01M66.5 45.5h.01M17.5 52.5h.01M24.5 52.5h.01M52.5 52.5h.01M59.5 52.5h.01M24.5 59.5h.01M38.5 59.5h.01M52.5 59.5h.01M38.5 73.5h.01"/><path class="y" d="M3.5 38.5h.01"/></svg><span>Left-handed<br>mode</span></li>
+    <li><svg class="glyph" viewBox="0 0 77 77" width="77" height="77" aria-hidden="true"><path class="q" d="M10.5 3.5h.01M17.5 3.5h.01M24.5 3.5h.01M31.5 3.5h.01M45.5 3.5h.01M52.5 3.5h.01M59.5 3.5h.01M66.5 3.5h.01M3.5 10.5h.01M10.5 10.5h.01M17.5 10.5h.01M24.5 10.5h.01M31.5 10.5h.01M38.5 10.5h.01M45.5 10.5h.01M52.5 10.5h.01M59.5 10.5h.01M66.5 10.5h.01M73.5 10.5h.01M3.5 17.5h.01M10.5 17.5h.01M17.5 17.5h.01M31.5 17.5h.01M38.5 17.5h.01M45.5 17.5h.01M59.5 17.5h.01M66.5 17.5h.01M73.5 17.5h.01M3.5 24.5h.01M10.5 24.5h.01M24.5 24.5h.01M31.5 24.5h.01M38.5 24.5h.01M45.5 24.5h.01M52.5 24.5h.01M66.5 24.5h.01M73.5 24.5h.01M3.5 31.5h.01M17.5 31.5h.01M24.5 31.5h.01M31.5 31.5h.01M38.5 31.5h.01M45.5 31.5h.01M52.5 31.5h.01M59.5 31.5h.01M73.5 31.5h.01M10.5 38.5h.01M17.5 38.5h.01M24.5 38.5h.01M31.5 38.5h.01M45.5 38.5h.01M52.5 38.5h.01M59.5 38.5h.01M66.5 38.5h.01M3.5 45.5h.01M17.5 45.5h.01M24.5 45.5h.01M31.5 45.5h.01M38.5 45.5h.01M45.5 45.5h.01M52.5 45.5h.01M59.5 45.5h.01M73.5 45.5h.01M3.5 52.5h.01M10.5 52.5h.01M24.5 52.5h.01M31.5 52.5h.01M38.5 52.5h.01M45.5 52.5h.01M52.5 52.5h.01M66.5 52.5h.01M73.5 52.5h.01M3.5 59.5h.01M10.5 59.5h.01M17.5 59.5h.01M31.5 59.5h.01M38.5 59.5h.01M45.5 59.5h.01M59.5 59.5h.01M66.5 59.5h.01M73.5 59.5h.01M3.5 66.5h.01M10.5 66.5h.01M17.5 66.5h.01M24.5 66.5h.01M31.5 66.5h.01M38.5 66.5h.01M45.5 66.5h.01M52.5 66.5h.01M59.5 66.5h.01M66.5 66.5h.01M73.5 66.5h.01M10.5 73.5h.01M17.5 73.5h.01M24.5 73.5h.01M31.5 73.5h.01M45.5 73.5h.01M52.5 73.5h.01M59.5 73.5h.01M66.5 73.5h.01"/><path class="m" d="M3.5 3.5h.01M38.5 3.5h.01M73.5 3.5h.01M3.5 73.5h.01M38.5 73.5h.01M73.5 73.5h.01"/><path class="l" d="M24.5 17.5h.01M52.5 17.5h.01M17.5 24.5h.01M59.5 24.5h.01M10.5 31.5h.01M66.5 31.5h.01M3.5 38.5h.01M73.5 38.5h.01M10.5 45.5h.01M66.5 45.5h.01M17.5 52.5h.01M59.5 52.5h.01M24.5 59.5h.01M52.5 59.5h.01"/><path class="y" d="M38.5 38.5h.01"/></svg><span>Free and<br>open source</span></li>
+    <li><svg class="glyph" viewBox="0 0 77 77" width="77" height="77" aria-hidden="true"><path class="q" d="M10.5 3.5h.01M17.5 3.5h.01M24.5 3.5h.01M31.5 3.5h.01M66.5 3.5h.01M3.5 10.5h.01M10.5 10.5h.01M17.5 10.5h.01M24.5 10.5h.01M31.5 10.5h.01M59.5 10.5h.01M66.5 10.5h.01M73.5 10.5h.01M3.5 17.5h.01M10.5 17.5h.01M17.5 17.5h.01M24.5 17.5h.01M52.5 17.5h.01M59.5 17.5h.01M66.5 17.5h.01M73.5 17.5h.01M3.5 24.5h.01M10.5 24.5h.01M17.5 24.5h.01M45.5 24.5h.01M52.5 24.5h.01M59.5 24.5h.01M66.5 24.5h.01M73.5 24.5h.01M3.5 31.5h.01M10.5 31.5h.01M66.5 31.5h.01M73.5 31.5h.01M10.5 38.5h.01M17.5 38.5h.01M24.5 38.5h.01M31.5 38.5h.01M59.5 38.5h.01M66.5 38.5h.01M3.5 45.5h.01M10.5 45.5h.01M17.5 45.5h.01M24.5 45.5h.01M52.5 45.5h.01M59.5 45.5h.01M66.5 45.5h.01M73.5 45.5h.01M3.5 52.5h.01M10.5 52.5h.01M17.5 52.5h.01M45.5 52.5h.01M52.5 52.5h.01M59.5 52.5h.01M66.5 52.5h.01M73.5 52.5h.01M3.5 59.5h.01M10.5 59.5h.01M31.5 59.5h.01M38.5 59.5h.01M45.5 59.5h.01M52.5 59.5h.01M59.5 59.5h.01M66.5 59.5h.01M73.5 59.5h.01M3.5 66.5h.01M10.5 66.5h.01M24.5 66.5h.01M31.5 66.5h.01M38.5 66.5h.01M45.5 66.5h.01M52.5 66.5h.01M59.5 66.5h.01M66.5 66.5h.01M73.5 66.5h.01M10.5 73.5h.01M17.5 73.5h.01M24.5 73.5h.01M31.5 73.5h.01M45.5 73.5h.01M52.5 73.5h.01M59.5 73.5h.01M66.5 73.5h.01"/><path class="m" d="M3.5 3.5h.01M38.5 3.5h.01M73.5 3.5h.01M3.5 38.5h.01M73.5 38.5h.01M3.5 73.5h.01M38.5 73.5h.01M73.5 73.5h.01"/><path class="l" d="M45.5 3.5h.01M52.5 3.5h.01M59.5 3.5h.01M38.5 10.5h.01M45.5 10.5h.01M52.5 10.5h.01M31.5 17.5h.01M38.5 17.5h.01M45.5 17.5h.01M24.5 24.5h.01M31.5 24.5h.01M38.5 24.5h.01M17.5 31.5h.01M24.5 31.5h.01M31.5 31.5h.01M38.5 31.5h.01M45.5 31.5h.01M52.5 31.5h.01M59.5 31.5h.01M38.5 38.5h.01M45.5 38.5h.01M52.5 38.5h.01M31.5 45.5h.01M38.5 45.5h.01M45.5 45.5h.01M24.5 52.5h.01M31.5 52.5h.01M38.5 52.5h.01M17.5 59.5h.01M24.5 59.5h.01"/><path class="y" d="M17.5 66.5h.01"/></svg><span>Blazing fast<br>native app</span></li>
+  </ul>
+
+  <div class="cta">
+    <a class="btn primary" href="https://github.com/kemuri/pen-driver/releases/latest"><svg class="ico ico-download" viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><path d="M13.5 1.5h.01M13.5 5.5h.01M13.5 9.5h.01M5.5 13.5h.01M13.5 13.5h.01M21.5 13.5h.01M9.5 17.5h.01M13.5 17.5h.01M17.5 17.5h.01M13.5 21.5h.01M1.5 25.5h.01M5.5 25.5h.01M9.5 25.5h.01M13.5 25.5h.01M17.5 25.5h.01M21.5 25.5h.01M25.5 25.5h.01"/></svg>Download for Mac</a>
+    <p class="req">macOS 15 or later</p>
+  </div>
+</main>
+
+<footer>
+  <a class="tile" href="https://github.com/kemuri/pen-driver" aria-label="wdrive on GitHub"><svg class="ico ico-code" viewBox="0 0 36 20" width="36" height="20" aria-hidden="true"><path d="M9.5 1.5h.01M25.5 1.5h.01M5.5 5.5h.01M29.5 5.5h.01M1.5 9.5h.01M17.5 9.5h.01M33.5 9.5h.01M5.5 13.5h.01M29.5 13.5h.01M9.5 17.5h.01M25.5 17.5h.01"/></svg></a>
+  <div class="giant" aria-hidden="true"><svg viewBox="0 0 1290 145" preserveAspectRatio="xMidYMin slice"><path class="a" stroke-width="2.45" d="M1115 5h.01M705 15h.01M955 15h.01M1115 15h.01M1155 15h.01M1165 15h.01M1175 15h.01M1185 15h.01M1195 15h.01M1205 15h.01M1215 15h.01M1265 15h.01M705 25h.01M1005 25h.01M1015 25h.01M1025 25h.01M1035 25h.01M1045 25h.01M1055 25h.01M1065 25h.01M1075 25h.01M1085 25h.01M1095 25h.01M1105 25h.01M1275 25h.01M705 35h.01M705 45h.01M425 55h.01M495 55h.01M255 65h.01M435 65h.01M705 65h.01M35 75h.01M705 75h.01M35 85h.01M445 85h.01M705 85h.01M1265 85h.01M1285 85h.01M505 95h.01M635 95h.01M705 95h.01M825 95h.01M115 105h.01M225 105h.01M685 105h.01M225 115h.01M235 115h.01M705 115h.01M105 125h.01M705 125h.01M835 125h.01M915 125h.01M1255 125h.01M505 135h.01M705 135h.01M285 145h.01M705 145h.01"/><path class="a" stroke-width="3.46" d="M665 15h.01M795 15h.01M1225 15h.01M675 25h.01M915 25h.01M995 35h.01M35 45h.01M265 45h.01M355 45h.01M405 45h.01M685 45h.01M805 45h.01M995 45h.01M1265 45h.01M35 55h.01M775 55h.01M995 55h.01M1285 55h.01M35 65h.01M135 65h.01M355 65h.01M935 65h.01M995 65h.01M1285 65h.01M355 75h.01M995 75h.01M1285 75h.01M125 85h.01M355 85h.01M785 85h.01M895 85h.01M995 85h.01M245 95h.01M355 95h.01M925 95h.01M995 95h.01M625 105h.01M1275 105h.01M165 115h.01M355 115h.01M505 115h.01M1235 115h.01M1265 115h.01M225 125h.01M355 125h.01M505 125h.01M1105 125h.01M155 135h.01M225 135h.01M355 135h.01M805 135h.01M995 135h.01M1155 135h.01M1165 135h.01M1175 135h.01M1185 135h.01M1195 135h.01M1205 135h.01M1235 135h.01M355 145h.01M995 145h.01"/><path class="a" stroke-width="4.24" d="M35 5h.01M165 5h.01M435 5h.01M645 5h.01M745 5h.01M1245 5h.01M35 15h.01M455 15h.01M745 15h.01M35 25h.01M155 25h.01M275 25h.01M745 25h.01M765 25h.01M995 25h.01M35 35h.01M565 35h.01M575 35h.01M585 35h.01M595 35h.01M605 35h.01M745 35h.01M945 35h.01M145 45h.01M485 45h.01M745 45h.01M745 55h.01M495 65h.01M745 65h.01M445 75h.01M745 75h.01M815 75h.01M745 85h.01M685 95h.01M745 95h.01M745 105h.01M795 105h.01M825 105h.01M745 115h.01M885 115h.01M915 115h.01M1105 115h.01M175 125h.01M745 125h.01M1005 125h.01M1015 125h.01M1025 125h.01M1035 125h.01M1045 125h.01M1055 125h.01M1065 125h.01M1075 125h.01M1085 125h.01M1095 125h.01M175 135h.01M655 135h.01M745 135h.01M835 135h.01M1215 135h.01M175 145h.01M745 145h.01M875 145h.01M905 145h.01"/><path class="a" stroke-width="4.9" d="M215 5h.01M285 5h.01M425 5h.01M515 5h.01M635 5h.01M925 5h.01M1135 5h.01M515 15h.01M1135 15h.01M1145 15h.01M1235 15h.01M515 25h.01M795 25h.01M1135 25h.01M1145 25h.01M1255 25h.01M515 35h.01M615 35h.01M915 35h.01M1135 35h.01M1145 35h.01M1275 35h.01M415 45h.01M515 45h.01M555 45h.01M635 45h.01M775 45h.01M1135 45h.01M1145 45h.01M515 55h.01M685 55h.01M1135 55h.01M1145 55h.01M515 65h.01M555 65h.01M645 65h.01M905 65h.01M1135 65h.01M1145 65h.01M255 75h.01M515 75h.01M555 75h.01M645 75h.01M785 75h.01M1135 75h.01M1145 75h.01M515 85h.01M555 85h.01M925 85h.01M1135 85h.01M1145 85h.01M515 95h.01M555 95h.01M1135 95h.01M1145 95h.01M1265 95h.01M165 105h.01M175 105h.01M515 105h.01M1135 105h.01M1145 105h.01M115 115h.01M175 115h.01M295 115h.01M515 115h.01M675 115h.01M1135 115h.01M1145 115h.01M1245 115h.01M95 125h.01M235 125h.01M515 125h.01M665 125h.01M995 125h.01M1135 125h.01M1245 125h.01M95 135h.01M105 135h.01M285 135h.01M515 135h.01M1135 135h.01M515 145h.01M565 145h.01M575 145h.01M585 145h.01M595 145h.01M1135 145h.01M1145 145h.01M1225 145h.01"/><path class="a" stroke-width="5.48" d="M95 5h.01M415 5h.01M1235 5h.01M95 15h.01M215 15h.01M765 15h.01M1255 15h.01M95 25h.01M215 25h.01M465 25h.01M945 25h.01M95 35h.01M215 35h.01M475 35h.01M555 35h.01M675 35h.01M1265 35h.01M95 45h.01M215 45h.01M95 55h.01M145 55h.01M265 55h.01M435 55h.01M935 55h.01M95 65h.01M685 65h.01M95 75h.01M135 75h.01M495 75h.01M685 75h.01M95 85h.01M645 85h.01M685 85h.01M815 85h.01M95 95h.01M125 95h.01M795 95h.01M895 95h.01M1275 95h.01M95 105h.01M245 105h.01M995 105h.01M1015 105h.01M1025 105h.01M1035 105h.01M1045 105h.01M1065 105h.01M1075 105h.01M1085 105h.01M1095 105h.01M95 115h.01M305 115h.01M455 115h.01M565 115h.01M575 115h.01M585 115h.01M595 115h.01M605 115h.01M825 115h.01M155 125h.01M305 125h.01M455 125h.01M805 125h.01M885 125h.01M1155 125h.01M1165 125h.01M1175 125h.01M1185 125h.01M1195 125h.01M1205 125h.01M1215 125h.01M305 135h.01M905 135h.01M1145 135h.01M45 145h.01M95 145h.01M145 145h.01M225 145h.01M305 145h.01M645 145h.01M835 145h.01M1235 145h.01"/><path class="a" stroke-width="6" d="M45 5h.01M65 5h.01M75 5h.01M85 5h.01M175 5h.01M185 5h.01M195 5h.01M295 5h.01M315 5h.01M325 5h.01M335 5h.01M345 5h.01M365 5h.01M375 5h.01M385 5h.01M395 5h.01M525 5h.01M535 5h.01M545 5h.01M565 5h.01M575 5h.01M585 5h.01M595 5h.01M615 5h.01M625 5h.01M715 5h.01M725 5h.01M735 5h.01M765 5h.01M775 5h.01M785 5h.01M935 5h.01M945 5h.01M975 5h.01M985 5h.01M995 5h.01M1015 5h.01M1025 5h.01M1035 5h.01M1045 5h.01M1065 5h.01M1075 5h.01M1085 5h.01M1095 5h.01M1145 5h.01M1165 5h.01M1175 5h.01M1185 5h.01M1195 5h.01M1215 5h.01M1225 5h.01M45 15h.01M55 15h.01M65 15h.01M75 15h.01M85 15h.01M165 15h.01M175 15h.01M185 15h.01M195 15h.01M205 15h.01M285 15h.01M295 15h.01M305 15h.01M315 15h.01M325 15h.01M335 15h.01M345 15h.01M355 15h.01M365 15h.01M375 15h.01M385 15h.01M395 15h.01M405 15h.01M415 15h.01M425 15h.01M435 15h.01M445 15h.01M525 15h.01M535 15h.01M545 15h.01M555 15h.01M565 15h.01M575 15h.01M585 15h.01M595 15h.01M605 15h.01M615 15h.01M625 15h.01M635 15h.01M645 15h.01M655 15h.01M715 15h.01M725 15h.01M735 15h.01M775 15h.01M785 15h.01M925 15h.01M935 15h.01M945 15h.01M975 15h.01M985 15h.01M995 15h.01M1005 15h.01M1015 15h.01M1025 15h.01M1035 15h.01M1045 15h.01M1055 15h.01M1065 15h.01M1075 15h.01M1085 15h.01M1095 15h.01M1105 15h.01M1245 15h.01M45 25h.01M55 25h.01M65 25h.01M75 25h.01M85 25h.01M165 25h.01M175 25h.01M185 25h.01M195 25h.01M205 25h.01M285 25h.01M295 25h.01M305 25h.01M315 25h.01M325 25h.01M335 25h.01M345 25h.01M355 25h.01M365 25h.01M375 25h.01M385 25h.01M395 25h.01M405 25h.01M415 25h.01M425 25h.01M435 25h.01M445 25h.01M455 25h.01M525 25h.01M535 25h.01M545 25h.01M555 25h.01M565 25h.01M575 25h.01M585 25h.01M595 25h.01M605 25h.01M615 25h.01M625 25h.01M635 25h.01M645 25h.01M655 25h.01M665 25h.01M715 25h.01M725 25h.01M735 25h.01M775 25h.01M785 25h.01M925 25h.01M935 25h.01M975 25h.01M985 25h.01M1265 25h.01M45 35h.01M55 35h.01M65 35h.01M75 35h.01M85 35h.01M155 35h.01M165 35h.01M175 35h.01M185 35h.01M195 35h.01M205 35h.01M275 35h.01M285 35h.01M295 35h.01M305 35h.01M315 35h.01M325 35h.01M335 35h.01M345 35h.01M355 35h.01M365 35h.01M375 35h.01M385 35h.01M395 35h.01M405 35h.01M415 35h.01M425 35h.01M435 35h.01M445 35h.01M455 35h.01M465 35h.01M525 35h.01M535 35h.01M545 35h.01M625 35h.01M635 35h.01M645 35h.01M655 35h.01M665 35h.01M715 35h.01M725 35h.01M735 35h.01M775 35h.01M785 35h.01M795 35h.01M925 35h.01M935 35h.01M975 35h.01M985 35h.01M45 45h.01M55 45h.01M65 45h.01M75 45h.01M85 45h.01M155 45h.01M165 45h.01M175 45h.01M185 45h.01M195 45h.01M205 45h.01M275 45h.01M285 45h.01M295 45h.01M305 45h.01M315 45h.01M325 45h.01M335 45h.01M345 45h.01M425 45h.01M435 45h.01M445 45h.01M455 45h.01M465 45h.01M475 45h.01M525 45h.01M535 45h.01M545 45h.01M645 45h.01M655 45h.01M665 45h.01M675 45h.01M715 45h.01M725 45h.01M735 45h.01M785 45h.01M795 45h.01M915 45h.01M925 45h.01M935 45h.01M975 45h.01M985 45h.01M1275 45h.01M45 55h.01M65 55h.01M75 55h.01M85 55h.01M165 55h.01M175 55h.01M185 55h.01M195 55h.01M215 55h.01M275 55h.01M285 55h.01M295 55h.01M315 55h.01M325 55h.01M335 55h.01M345 55h.01M445 55h.01M465 55h.01M475 55h.01M485 55h.01M525 55h.01M535 55h.01M545 55h.01M645 55h.01M665 55h.01M675 55h.01M715 55h.01M725 55h.01M735 55h.01M785 55h.01M795 55h.01M915 55h.01M925 55h.01M975 55h.01M985 55h.01M1275 55h.01M45 65h.01M55 65h.01M65 65h.01M75 65h.01M85 65h.01M145 65h.01M155 65h.01M165 65h.01M175 65h.01M185 65h.01M195 65h.01M205 65h.01M215 65h.01M265 65h.01M275 65h.01M285 65h.01M295 65h.01M305 65h.01M315 65h.01M325 65h.01M335 65h.01M345 65h.01M445 65h.01M455 65h.01M465 65h.01M475 65h.01M485 65h.01M525 65h.01M535 65h.01M545 65h.01M655 65h.01M665 65h.01M675 65h.01M715 65h.01M725 65h.01M735 65h.01M785 65h.01M795 65h.01M805 65h.01M915 65h.01M925 65h.01M975 65h.01M985 65h.01M1275 65h.01M45 75h.01M55 75h.01M65 75h.01M75 75h.01M85 75h.01M145 75h.01M155 75h.01M165 75h.01M175 75h.01M185 75h.01M195 75h.01M205 75h.01M215 75h.01M265 75h.01M275 75h.01M285 75h.01M295 75h.01M305 75h.01M315 75h.01M325 75h.01M335 75h.01M345 75h.01M455 75h.01M465 75h.01M475 75h.01M485 75h.01M525 75h.01M535 75h.01M545 75h.01M655 75h.01M665 75h.01M675 75h.01M715 75h.01M725 75h.01M735 75h.01M795 75h.01M805 75h.01M905 75h.01M915 75h.01M925 75h.01M975 75h.01M985 75h.01M1275 75h.01M45 85h.01M55 85h.01M65 85h.01M75 85h.01M85 85h.01M135 85h.01M145 85h.01M155 85h.01M165 85h.01M175 85h.01M185 85h.01M195 85h.01M205 85h.01M215 85h.01M255 85h.01M265 85h.01M275 85h.01M285 85h.01M295 85h.01M305 85h.01M315 85h.01M325 85h.01M335 85h.01M345 85h.01M455 85h.01M465 85h.01M475 85h.01M485 85h.01M495 85h.01M525 85h.01M535 85h.01M545 85h.01M655 85h.01M665 85h.01M675 85h.01M715 85h.01M725 85h.01M735 85h.01M795 85h.01M805 85h.01M905 85h.01M915 85h.01M975 85h.01M985 85h.01M1275 85h.01M45 95h.01M55 95h.01M65 95h.01M75 95h.01M85 95h.01M135 95h.01M145 95h.01M155 95h.01M165 95h.01M175 95h.01M185 95h.01M195 95h.01M205 95h.01M215 95h.01M255 95h.01M265 95h.01M275 95h.01M285 95h.01M295 95h.01M305 95h.01M315 95h.01M325 95h.01M335 95h.01M345 95h.01M455 95h.01M465 95h.01M475 95h.01M485 95h.01M495 95h.01M525 95h.01M535 95h.01M545 95h.01M645 95h.01M655 95h.01M665 95h.01M675 95h.01M715 95h.01M725 95h.01M735 95h.01M805 95h.01M815 95h.01M905 95h.01M915 95h.01M975 95h.01M985 95h.01M45 105h.01M65 105h.01M75 105h.01M85 105h.01M125 105h.01M135 105h.01M145 105h.01M185 105h.01M195 105h.01M215 105h.01M265 105h.01M275 105h.01M285 105h.01M295 105h.01M315 105h.01M325 105h.01M335 105h.01M345 105h.01M465 105h.01M475 105h.01M485 105h.01M495 105h.01M525 105h.01M535 105h.01M545 105h.01M635 105h.01M645 105h.01M665 105h.01M675 105h.01M715 105h.01M725 105h.01M735 105h.01M815 105h.01M895 105h.01M915 105h.01M975 105h.01M985 105h.01M1265 105h.01M45 115h.01M55 115h.01M65 115h.01M75 115h.01M85 115h.01M125 115h.01M135 115h.01M145 115h.01M155 115h.01M185 115h.01M195 115h.01M205 115h.01M215 115h.01M245 115h.01M255 115h.01M265 115h.01M275 115h.01M285 115h.01M315 115h.01M325 115h.01M335 115h.01M345 115h.01M465 115h.01M475 115h.01M485 115h.01M495 115h.01M525 115h.01M535 115h.01M545 115h.01M555 115h.01M615 115h.01M625 115h.01M635 115h.01M645 115h.01M655 115h.01M665 115h.01M715 115h.01M725 115h.01M735 115h.01M805 115h.01M815 115h.01M895 115h.01M905 115h.01M975 115h.01M985 115h.01M995 115h.01M1005 115h.01M1015 115h.01M1025 115h.01M1035 115h.01M1045 115h.01M1055 115h.01M1065 115h.01M1075 115h.01M1085 115h.01M1095 115h.01M1255 115h.01M45 125h.01M55 125h.01M65 125h.01M75 125h.01M85 125h.01M115 125h.01M125 125h.01M135 125h.01M145 125h.01M185 125h.01M195 125h.01M205 125h.01M215 125h.01M245 125h.01M255 125h.01M265 125h.01M275 125h.01M285 125h.01M315 125h.01M325 125h.01M335 125h.01M345 125h.01M465 125h.01M475 125h.01M485 125h.01M495 125h.01M525 125h.01M535 125h.01M545 125h.01M555 125h.01M565 125h.01M575 125h.01M585 125h.01M595 125h.01M605 125h.01M615 125h.01M625 125h.01M635 125h.01M645 125h.01M655 125h.01M715 125h.01M725 125h.01M735 125h.01M815 125h.01M825 125h.01M895 125h.01M905 125h.01M975 125h.01M985 125h.01M1145 125h.01M1225 125h.01M1235 125h.01M45 135h.01M55 135h.01M65 135h.01M75 135h.01M85 135h.01M115 135h.01M125 135h.01M135 135h.01M145 135h.01M185 135h.01M195 135h.01M205 135h.01M215 135h.01M235 135h.01M245 135h.01M255 135h.01M265 135h.01M275 135h.01M315 135h.01M325 135h.01M335 135h.01M345 135h.01M455 135h.01M465 135h.01M475 135h.01M485 135h.01M495 135h.01M525 135h.01M535 135h.01M545 135h.01M555 135h.01M565 135h.01M575 135h.01M585 135h.01M595 135h.01M605 135h.01M615 135h.01M625 135h.01M635 135h.01M645 135h.01M715 135h.01M725 135h.01M735 135h.01M815 135h.01M825 135h.01M885 135h.01M895 135h.01M975 135h.01M985 135h.01M1225 135h.01M55 145h.01M65 145h.01M75 145h.01M85 145h.01M105 145h.01M115 145h.01M125 145h.01M135 145h.01M185 145h.01M195 145h.01M205 145h.01M215 145h.01M235 145h.01M245 145h.01M255 145h.01M265 145h.01M275 145h.01M315 145h.01M325 145h.01M335 145h.01M345 145h.01M455 145h.01M465 145h.01M475 145h.01M485 145h.01M495 145h.01M525 145h.01M535 145h.01M545 145h.01M555 145h.01M605 145h.01M615 145h.01M625 145h.01M635 145h.01M715 145h.01M725 145h.01M735 145h.01M815 145h.01M825 145h.01M885 145h.01M895 145h.01M975 145h.01M985 145h.01"/><path class="b" stroke-width="2.82" d="M705 5h.01M755 5h.01M705 55h.01M705 105h.01"/><path class="b" stroke-width="3.98" d="M355 55h.01M905 55h.01M355 105h.01M505 105h.01"/><path class="b" stroke-width="4.88" d="M1105 105h.01M1255 105h.01"/><path class="b" stroke-width="5.63" d="M955 5h.01M555 55h.01M555 105h.01"/><path class="b" stroke-width="6.3" d="M805 55h.01M305 105h.01M455 105h.01M1005 105h.01M1055 105h.01"/><path class="b" stroke-width="6.9" d="M55 5h.01M205 5h.01M305 5h.01M355 5h.01M405 5h.01M555 5h.01M605 5h.01M1005 5h.01M1055 5h.01M1105 5h.01M1155 5h.01M1205 5h.01M55 55h.01M155 55h.01M205 55h.01M305 55h.01M455 55h.01M655 55h.01M55 105h.01M155 105h.01M205 105h.01M255 105h.01M655 105h.01M805 105h.01M905 105h.01"/></svg></div>
+</footer>
+
+<script>
+(() => {
+  'use strict';
+  const root = document.documentElement;
+
+  /* ---------- The dot field ---------- */
+  const field = (() => {
+    const stage = document.querySelector('[data-stage]');
+    const canvas = stage.querySelector('canvas');
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (!ctx) return { retheme() {} };
+    const reduceQuery = matchMedia('(prefers-reduced-motion: reduce)');
+    let reduce = reduceQuery.matches;
+
+    // The app's own numbers (Dots.swift). Its lengths, in points, are scaled up in build().
+    const TILT = 56 * Math.PI / 180, cosT = Math.cos(TILT), sinT = Math.sin(TILT);
+    const PERSPECTIVE = 1.05, CENTRE = .57, TINT_GROWS = 1.4;
+    const MINOR = .32, MAJOR = .6, EVERY = 5;
+    const TINT = .85, LAG = .1, SETTLE = .45, BOUNCE = .4;
+    const CLICK = .3, GROW = 1.2, RISE = .2, HALF = 2.5, CURVE = .7, WIDEN = .5;
+    const HEIGHT_GROWS = 1, HEIGHT_BRIGHTENS = .6, SHADING = .5;
+    let K, S, R_MINOR, R_MAJOR, RELIEF, FEATURE, HOVER_H, HOVER_R, PUSH, SWEEP, HILL_H, HILL_R, PEN_R;
+
+    /* The app's ground noise, so the plane rolls the same way. It stands still here. */
+    function hash2(x, y) {
+      let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263)) >>> 0;
+      h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+      h ^= h >>> 16;
+      return (h & 0xFFFFFF) / 0xFFFFFF;
+    }
+    function valueNoise(x, y) {
+      const fx = Math.floor(x), fy = Math.floor(y), tx = x - fx, ty = y - fy;
+      const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+      const a = hash2(fx, fy), b = hash2(fx + 1, fy), c = hash2(fx, fy + 1), d = hash2(fx + 1, fy + 1);
+      return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+    }
+    function ground(gx, gy) {
+      const x = gx / FEATURE + 12.4, y = gy / FEATURE + 4.7;
+      const wx = x + .9 * valueNoise(x + 3.1, y + 7.7), wy = y + .9 * valueNoise(x - 5.3, y + 1.9);
+      return RELIEF * (.6 * valueNoise(wx, wy) + .28 * valueNoise(wx * 2.03, wy * 2.03) + .12 * valueNoise(wx * 4.1, wy * 4.1));
+    }
+
+    /* The view: the ground plane tilted away, seen by a camera in front of its centre. */
+    let W = 0, H = 0, dpr = 1, cx = 0, cy = 0, invD = 0;
+    let iMin = 0, jMin = 0, cols = 0, rows = 0;
+    let base, up, joined, hgt, rowC0, rowC1, rowClear;
+    let bx, by, br, bb, ox, oy, or_, horizon;
+    function unproject(X, Y, h) {
+      const sx = X - cx, sy = Y - cy;
+      const ry = (sy * (1 - h * cosT * invD) + h * sinT) / Math.max(cosT + sy * sinT * invD, .05);
+      return [sx * (1 - (ry * sinT + h * cosT) * invD), ry];
+    }
+    // The ground point whose top shows at a point of the view, with the pointer's bump on it.
+    function groundPoint(X, Y) {
+      const top = RELIEF + HOVER_H + 1, bottom = -1;
+      const above = h => { const g = unproject(X, Y, h); return ground(g[0], g[1]) + HOVER_H >= h; };
+      let high = top, low = bottom;
+      for (let i = 1; i <= 16; i++) {
+        const h = top - (top - bottom) * i / 16;
+        if (above(h)) { low = h; break; }
+        high = h;
+      }
+      for (let i = 0; i < 12; i++) { const mid = (high + low) / 2; if (above(mid)) low = mid; else high = mid; }
+      return unproject(X, Y, low);
+    }
+
+    function build() {
+      W = stage.clientWidth; H = stage.clientHeight;
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      canvas.width = Math.max(1, Math.round(W * dpr)); canvas.height = Math.max(1, Math.round(H * dpr));
+      // Between a phone and the full stage, each of the app's lengths is scaled 1.3 to 2 times:
+      // the grid least, so a hill is made of plenty of dots, and what the pointer does most.
+      const big = Math.min(1, Math.max(0, (W - 350) / 800));
+      const KS = 1.3 + .2 * big, KD = 1.4 + .4 * big, KH = 1.3 + .3 * big;
+      K = 1.5 + .5 * big;
+      S = 7 * KS; R_MINOR = .55 * KD; R_MAJOR = .95 * KD;
+      RELIEF = 8 * KH; FEATURE = 150 * K;
+      HOVER_H = 8 * KH; HOVER_R = 40 * K; PUSH = 3 * K; SWEEP = 2.5 * K;
+      HILL_H = 60 * KH; HILL_R = 46 * K; PEN_R = 3.6 * K;
+      cx = W / 2; cy = H * CENTRE; invD = PERSPECTIVE / Math.max(W, H);
+
+      // Far enough back to fill the top edge, and far enough forward that a dot lifted to the
+      // top of a hill can still come up into view from below the bottom edge.
+      const far = unproject(cx, -6, 0)[1], near = unproject(cx, H + 6, RELIEF + HOVER_H + HILL_H)[1];
+      jMin = Math.floor(far / S) - 1;
+      rows = Math.ceil(near / S) + 2 - jMin;
+      const halfAt = gy => (W / 2 + 16) * (1 - gy * sinT * invD);
+      const iHalf = Math.ceil(halfAt(jMin * S) / S) + 2;
+      iMin = -iHalf; cols = iHalf * 2 + 1;
+      const n = cols * rows;
+      base = new Float32Array(n); up = new Float32Array(n); joined = new Float32Array(n); hgt = new Float32Array(n);
+      rowC0 = new Int32Array(rows); rowC1 = new Int32Array(rows); rowClear = new Float32Array(rows);
+      bx = new Float32Array(n); by = new Float32Array(n); br = new Float32Array(n); bb = new Uint16Array(n);
+      ox = new Float32Array(n); oy = new Float32Array(n); or_ = new Float32Array(n);
+      horizon = new Float32Array(Math.ceil(W) + 2);
+      // Fog at the back, thicker on a tall narrow stage, where the back is further off.
+      const fog = 3.4 - .8 * big, fogNear = unproject(cx, H, 0)[1], fogRange = Math.max(fogNear - unproject(cx, 0, 0)[1], 1);
+      for (let r = 0; r < rows; r++) {
+        const gy = (jMin + r) * S, o = r * cols;
+        const c = Math.min(iHalf - 1, Math.ceil(halfAt(gy) / S));
+        rowC0[r] = -c - iMin; rowC1[r] = c - iMin;
+        rowClear[r] = Math.exp(-fog * Math.max((fogNear - gy) / fogRange - .25, 0));
+        for (let q = 0; q < cols; q++) base[o + q] = ground((iMin + q) * S, gy);
+      }
+    }
+
+    /* Colours: paper plus so much ink plus so much yellow, in steps, so dots of a colour fill at once. */
+    const NU = 40, NV = 16, NB = NU * NV;
+    const fills = new Array(NB), counts = new Int32Array(NB), offsets = new Int32Array(NB);
+    let paperFill = '#000', penFill = '#fff';
+    function retheme() {
+      const css = getComputedStyle(root);
+      const read = name => { const h = css.getPropertyValue(name).trim().replace('#', ''); return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); };
+      const paper = read('--stage'), ink = read('--ink'), pen = read('--pen');
+      for (let v = 0; v < NV; v++) for (let u = 0; u < NU; u++) {
+        const a = u / (NU - 1), b = v / (NV - 1);
+        fills[v * NU + u] = 'rgb(' + paper.map((p, i) => Math.round(Math.min(255, Math.max(0, p + (ink[i] - p) * a + (pen[i] - p) * b)))).join(',') + ')';
+      }
+      paperFill = `rgb(${paper.join(',')})`; penFill = `rgb(${pen.join(',')})`;
+      if (!raf && base) draw();
+    }
+
+    /* State */
+    const hover = { x: 0, y: 0, tx: 0, ty: 0 };
+    let penI = 0, penJ = 0, restX = .64, restY = .41;
+    let vx = 0, vy = 0, headX = 1, headY = 0, stir = 0, stirSpeed = 0;
+    let pressure = 0, shownPressure = 0;
+    let hills = [], stroke = 0, dragX = 0, dragY = 0, retracing = false;
+    let down = null;      // the pointer pressing: { id, pen, t }
+    let visible = true, raf = 0, last = 0;
+
+    function aim(X, Y) {
+      restX = X / W; restY = Y / H;
+      const g = groundPoint(X, Y);
+      hover.tx = g[0]; hover.ty = g[1];
+      // The pen's dot is the grid's dot nearest the pointer. Between two about as near, it stays put.
+      const ni = Math.round(g[0] / S), nj = Math.round(g[1] / S);
+      const d = (i, j) => Math.hypot(i * S - g[0], j * S - g[1]);
+      if (d(penI, penJ) >= d(ni, nj) + S * .15) { penI = ni; penJ = nj; }
+      return g;
+    }
+    const hillRadius = h => HILL_R * (1 - WIDEN + WIDEN * h.peak);
+    function raise(x, y, peak, joins) {
+      hills.push({ x, y, peak, amount: reduce ? peak : 0, held: true, fading: false, stroke, joins });
+      while (hills.length > 256) hills.splice(Math.max(0, hills.findIndex(h => !h.held)), 1);
+    }
+    function press(X, Y, strength) {
+      const g = aim(X, Y);
+      if (!hills.some(h => h.held)) stroke++;
+      retracing = false; dragX = g[0]; dragY = g[1];
+      raise(g[0], g[1], strength, false);
+    }
+    function hold(strength) {
+      for (let i = hills.length - 1; i >= 0; i--) if (hills[i].held) { hills[i].peak = Math.max(hills[i].peak, strength); return; }
+    }
+    // Dragging a press draws it out like a brush: each new point carries the ridge on from the last.
+    function drag(g, strength) {
+      const tip = hills[hills.length - 1];
+      if (!tip || !tip.held) return;
+      const px = dragX, py = dragY;
+      dragX = g[0]; dragY = g[1];
+      if (Math.hypot(g[0] - tip.x, g[1] - tip.y) < hillRadius(tip) * .5) return;
+      if (hills.some(h => h.held && Math.hypot(g[0] - h.x, g[1] - h.y) < hillRadius(h) * .25)) { retracing = true; return; }
+      if (retracing) raise(px, py, strength, false);
+      retracing = false;
+      raise(g[0], g[1], strength, true);
+    }
+    function release() { for (const h of hills) h.held = false; down = null; pressure = 0; }
+
+    function step(dt) {
+      // A mouse or a finger has no pressure: the hill starts small and grows while held.
+      if (down && !down.pen) {
+        down.t += dt;
+        pressure = CLICK + (1 - CLICK) * Math.min(down.t / GROW, 1);
+        hold(pressure);
+      }
+      const lx = hover.x, ly = hover.y;
+      const follow = reduce ? 1 : 1 - Math.exp(-dt / LAG);
+      hover.x += (hover.tx - hover.x) * follow; hover.y += (hover.ty - hover.y) * follow;
+      if (Math.hypot(hover.tx - hover.x, hover.ty - hover.y) < .05) { hover.x = hover.tx; hover.y = hover.ty; }
+
+      // Moving fast stirs the dots; stopping lets them spring back, with a little bounce.
+      if (reduce) { stir = stirSpeed = vx = vy = 0; }
+      else {
+        const smooth = 1 - Math.exp(-dt / .05);
+        vx += ((hover.x - lx) / dt - vx) * smooth; vy += ((hover.y - ly) / dt - vy) * smooth;
+        const speed = Math.hypot(vx, vy);
+        if (speed > 1) { headX = vx / speed; headY = vy / speed; }
+        if (speed < .5) vx = vy = 0;
+        const target = Math.min(speed / (HOVER_R * 10), 1);
+        const omega = 8 / SETTLE, damping = 1 - .9 * BOUNCE, steps = Math.ceil(dt * 240), h = dt / steps;
+        for (let i = 0; i < steps; i++) {
+          stirSpeed += (omega * omega * (target - stir) - 2 * damping * omega * stirSpeed) * h;
+          stir += stirSpeed * h;
+        }
+        if (target === 0 && Math.abs(stir) < .002 && Math.abs(stirSpeed) < .02) stir = stirSpeed = 0;
+      }
+
+      shownPressure += (pressure - shownPressure) * (reduce ? 1 : 1 - Math.exp(-dt / .06));
+      if (Math.abs(pressure - shownPressure) < .002) shownPressure = pressure;
+
+      const rise = reduce ? 1 : 1 - Math.exp(-dt / RISE);
+      const fade = Math.pow(.5, dt / (reduce ? .1 : HALF)), hurried = hills.length - 160;
+      for (let i = 0; i < hills.length; i++) {
+        const hl = hills[i];
+        // A quick tap still climbs to its peak before it starts to sink.
+        if (i < hurried || (!hl.held && hl.amount >= hl.peak * .97)) hl.fading = true;
+        // Past the half-life, a small steady sink so a hill is gone in seconds rather than a quarter minute.
+        if (hl.fading) hl.amount = Math.max(0, hl.amount * (i < hurried ? Math.min(fade, Math.pow(.5, dt / .3)) : fade) - .04 * hl.peak * dt);
+        else hl.amount += (hl.peak - hl.amount) * rise;
+      }
+      hills = hills.filter(hl => !(hl.fading && hl.amount * HILL_H < .5));
+    }
+    const settled = () => !down && !hills.length && shownPressure === pressure
+      && hover.x === hover.tx && hover.y === hover.ty && stir === 0 && stirSpeed === 0;
+
+    /* A stroke's hills join into one ridge; each stroke then builds on the ones before. */
+    let x0, x1, y0, y1;
+    function fold() {
+      for (let r = y0; r <= y1; r++) for (let q = r * cols + x0, e = r * cols + x1; q <= e; q++) {
+        const j = joined[q];
+        if (j > 0) { up[q] += j * (1 - up[q]); joined[q] = 0; }
+      }
+      x0 = y0 = 1e9; x1 = y1 = -1;
+    }
+    function ridge(tx, ty, tr, ta, lx, ly, lr, la) {
+      const reach = 2 * Math.max(tr, lr);
+      const c0 = Math.max(0, Math.floor((Math.min(tx, lx) - reach) / S) - iMin), c1 = Math.min(cols - 1, Math.ceil((Math.max(tx, lx) + reach) / S) - iMin);
+      const r0 = Math.max(0, Math.floor((Math.min(ty, ly) - reach) / S) - jMin), r1 = Math.min(rows - 1, Math.ceil((Math.max(ty, ly) + reach) / S) - jMin);
+      if (c0 > c1 || r0 > r1) return;
+      if (c0 < x0) x0 = c0; if (c1 > x1) x1 = c1; if (r0 < y0) y0 = r0; if (r1 > y1) y1 = r1;
+      const wx = tx - lx, wy = ty - ly, len2 = wx * wx + wy * wy, it = 1 / (tr * tr), il = 1 / (lr * lr);
+      for (let r = r0; r <= r1; r++) {
+        const fy = (jMin + r) * S - ly, o = r * cols;
+        for (let c = c0; c <= c1; c++) {
+          const fx = (iMin + c) * S - lx;
+          const t = len2 > 1e-6 ? Math.min(1, Math.max(0, (fx * wx + fy * wy) / len2)) : 1;
+          const dx = fx - wx * t, dy = fy - wy * t, d2 = (dx * dx + dy * dy) * (il + (it - il) * t);
+          if (d2 < 4) { const v = (la + (ta - la) * t) * Math.exp(-3 * d2); if (v > joined[o + c]) joined[o + c] = v; }
+        }
+      }
+    }
+
+    function draw() {
+      const n = cols * rows;
+      up.fill(0);
+      if (hills.length) {
+        let current = hills[0].stroke, prev = null;
+        x0 = y0 = 1e9; x1 = y1 = -1;
+        for (const hl of hills) {
+          if (hl.stroke !== current) { fold(); current = hl.stroke; prev = null; }
+          const end = { x: hl.x, y: hl.y, r: hillRadius(hl), a: hl.amount };
+          if (hl.amount > 0) { const tail = hl.joins && prev ? prev : end; ridge(end.x, end.y, end.r, end.a, tail.x, tail.y, tail.r, tail.a); }
+          prev = end;
+        }
+        fold();
+      }
+      for (let q = 0; q < n; q++) hgt[q] = base[q] + HILL_H * up[q];
+      // The pointer's own bump goes on top.
+      const hx = hover.x, hy = hover.y, invR2 = 1 / (HOVER_R * HOVER_R);
+      {
+        const reach = 2 * HOVER_R;
+        const c0 = Math.max(0, Math.floor((hx - reach) / S) - iMin), c1 = Math.min(cols - 1, Math.ceil((hx + reach) / S) - iMin);
+        const r0 = Math.max(0, Math.floor((hy - reach) / S) - jMin), r1 = Math.min(rows - 1, Math.ceil((hy + reach) / S) - jMin);
+        for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+          const dx = (iMin + c) * S - hx, dy = (jMin + r) * S - hy, s2 = (dx * dx + dy * dy) * invR2;
+          if (s2 < 4) hgt[r * cols + c] += HOVER_H * Math.exp(-3 * s2);
+        }
+      }
+
+      const push = PUSH * stir, sweepX = headX * SWEEP * stir, sweepY = headY * SWEEP * stir, moved = push !== 0 || sweepX !== 0 || sweepY !== 0;
+      const highlight = TINT + (1 - TINT) * shownPressure, invReach2 = 1 / (HOVER_R * 1.24) ** 2;
+      const tiny = 1.15 / dpr;
+      let count = 0, penX = 0, penY = 0, penK = 0;
+      counts.fill(0);
+      // Hills hide what stands behind them: rows go from the front back, and a dot shows only
+      // above everything nearer.
+      const occlude = hills.length > 0, edge = horizon.length - 1;
+      if (occlude) horizon.fill(1e9);
+      for (let r = rows - 2; r >= 0; r--) {
+        const j = jMin + r, gy0 = j * S, o = r * cols, clear = rowClear[r], majorRow = j % EVERY === 0;
+        if (clear < .02) continue;
+        let prevX = 0, prevY = 0, joinedRow = false;
+        for (let c = rowC0[r], c1 = rowC1[r]; c <= c1; c++) {
+          const q = o + c, i = iMin + c, h = hgt[q];
+          let gx = i * S, gy = gy0;
+          const isPen = i === penI && j === penJ;
+          let dx = gx - hx, dy = gy - hy, d2 = dx * dx + dy * dy;
+          // The pen's dot stays on the top of its bump; the rest part from the moving pointer.
+          if (moved && !isPen && d2 * invR2 < 4) {
+            const len = Math.sqrt(d2), e = Math.exp(-3 * d2 * invR2);
+            gx += ((len > .001 ? dx / len : 0) * push + sweepX) * e; gy += ((len > .001 ? dy / len : 0) * push + sweepY) * e;
+            dx = gx - hx; dy = gy - hy; d2 = dx * dx + dy * dy;
+          }
+          const k = 1 / Math.max(1 - (gy * sinT + h * cosT) * invD, .1);
+          const X = cx + gx * k, Y = cy + (gy * cosT - h * sinT) * k;
+          let seen = 1;
+          if (occlude) {
+            const over = Y - horizon[X < 0 ? 0 : X > edge ? edge : Math.round(X)];
+            if (over > 1) seen = over > 6 ? 0 : 1 - (over - 1) / 5;
+            if (joinedRow) {
+              const slope = (Y - prevY) / (X - prevX);
+              for (let x = Math.max(0, Math.ceil(prevX)), e = Math.min(edge, Math.floor(X)); x <= e; x++) {
+                const y = prevY + (x - prevX) * slope;
+                if (y < horizon[x]) horizon[x] = y;
+              }
+            }
+            prevX = X; prevY = Y; joinedRow = true;
+          }
+          if (isPen) { penX = X; penY = Y; penK = k; continue; }
+          if (seen === 0 || X < -6 || X > W + 6 || Y < -6 || Y > H + 6) continue;
+
+          const major = majorRow && i % EVERY === 0;
+          const lift = Math.min(1.5, (h - base[q]) / HILL_H);
+          // Lit from the top left, more left than top: brighter where the ground faces it.
+          let light = ((hgt[q + 1] - h) * .97 - (hgt[q + cols] - h) * .25) / S * 1.5;
+          light = 1 + SHADING * (light < -1 ? -1 : light > 1 ? 1 : light);
+          let b = (major ? MAJOR : MINOR) * (1 + HEIGHT_BRIGHTENS * lift) * light;
+          if (b > 1) b = 1;
+          // Yellow around the pointer, and only there.
+          let tint = 0;
+          const t2 = d2 * invReach2;
+          if (t2 < 2.56) {
+            let e = Math.exp(-3 * t2);
+            const s = Math.sqrt(t2);
+            if (s > 1.2) { const v = (s - 1.2) / .4; e *= 1 - v * v * (3 - 2 * v); }
+            tint = highlight * e;
+          }
+          // What the pen lights or lifts shows through the fog.
+          const lit = tint > lift ? tint : lift;
+          const show = (lit > 0 ? clear + (1 - clear) * Math.min(1, lit * 1.25) : clear) * seen;
+          const u = Math.round(b * (1 - tint) * show * (NU - 1)), v = Math.round(tint * show * (NV - 1));
+          if (u === 0 && v === 0) continue;
+          const bucket = v * NU + u;
+          bx[count] = X; by[count] = Y; br[count] = (major ? R_MAJOR : R_MINOR) * k * (1 + HEIGHT_GROWS * lift + TINT_GROWS * tint * (1 - .6 * Math.min(1, lift))); bb[count] = bucket;
+          counts[bucket]++; count++;
+        }
+      }
+      // Sorted by colour, dimmest first, so lit and raised dots land on top.
+      let total = 0;
+      for (let q = 0; q < NB; q++) { offsets[q] = total; total += counts[q]; }
+      for (let q = 0; q < count; q++) { const at = offsets[bb[q]]++; ox[at] = bx[q]; oy[at] = by[q]; or_[at] = br[q]; }
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = paperFill;
+      ctx.fillRect(0, 0, W, H);
+      let at = 0;
+      for (let q = 0; q < NB; q++) {
+        const end = at + counts[q];
+        if (end === at) continue;
+        ctx.beginPath();
+        for (; at < end; at++) {
+          const rad = or_[at], x = ox[at], y = oy[at];
+          if (rad < tiny) { const half = rad * .886; ctx.rect(x - half, y - half, half * 2, half * 2); }
+          else { ctx.moveTo(x + rad, y); ctx.arc(x, y, rad, 0, 6.2832); }
+        }
+        ctx.fillStyle = fills[q];
+        ctx.fill();
+      }
+      // The pen: exactly one solid dot, with a little paper around it. Smaller while pressed.
+      if (penK > 0) {
+        const rad = PEN_R * (.7 + .3 * penK) * (1 - .25 * shownPressure);
+        ctx.fillStyle = paperFill;
+        ctx.beginPath(); ctx.arc(penX, penY, rad + 1.5 * K, 0, 6.2832); ctx.fill();
+        ctx.fillStyle = penFill;
+        ctx.beginPath(); ctx.arc(penX, penY, rad, 0, 6.2832); ctx.fill();
+      }
+    }
+
+    /* Draw only while something moves. */
+    function frame(now) {
+      raf = 0;
+      if (!visible || document.hidden) { last = 0; return; }
+      const dt = last ? Math.min(.05, Math.max(.001, (now - last) / 1000)) : 1 / 60;
+      last = now;
+      step(dt);
+      draw();
+      if (settled()) last = 0; else raf = requestAnimationFrame(frame);
+    }
+    function kick() { if (!raf && visible && !document.hidden) raf = requestAnimationFrame(frame); }
+
+    /* The pointer is the pen. */
+    const where = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    // Real pressure, where the browser reports it: a pen's, or a mouse's that isn't the stand-in 0.5.
+    const strength = e => {
+      const p = e.pressure;
+      const real = e.pointerType === 'pen' ? p > 0 : e.pointerType === 'mouse' && p > 0 && p !== .5 && p < 1;
+      return real ? Math.pow(Math.min(1, p), CURVE) : 0;
+    };
+    let lastType = 'mouse';
+    stage.addEventListener('pointermove', e => {
+      if (e.pointerType === 'touch' && !(down && down.id === e.pointerId)) return;
+      const p = where(e), g = aim(p[0], p[1]);
+      if (down && down.id === e.pointerId) {
+        if (down.pen) { pressure = strength(e) || pressure; hold(pressure); }
+        drag(g, pressure);
+      }
+      kick();
+    });
+    stage.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (down) release();
+      lastType = e.pointerType;
+      const p = where(e), s = strength(e);
+      down = { id: e.pointerId, pen: s > 0 || e.pointerType === 'pen', t: 0 };
+      pressure = s || (down.pen ? .05 : CLICK);
+      press(p[0], p[1], pressure);
+      if (e.pointerType !== 'touch') { try { stage.setPointerCapture(e.pointerId); } catch (_) {} }
+      kick();
+    });
+    const letGo = e => { if (down && down.id === e.pointerId) { release(); kick(); } };
+    stage.addEventListener('pointerup', letGo);
+    stage.addEventListener('pointercancel', letGo);
+    stage.addEventListener('lostpointercapture', letGo);
+    stage.addEventListener('contextmenu', e => { if (lastType === 'touch') e.preventDefault(); });
+
+    /* Lifecycle */
+    function layout() {
+      if (stage.clientWidth === W && stage.clientHeight === H && Math.min(2, window.devicePixelRatio || 1) === dpr) return;
+      const fx = restX, fy = restY;
+      build();
+      if (down) release();
+      hills = []; stir = stirSpeed = 0;
+      penI = penJ = 1e6;
+      aim(fx * W, fy * H);
+      hover.x = hover.tx; hover.y = hover.ty;
+      if (!raf) draw();
+    }
+    build();
+    retheme();
+    // Park the pen's dot under the headline's full stop, where there is room for it.
+    const stop = document.querySelector('.stop');
+    if (stop) {
+      const a = stop.getBoundingClientRect(), b = stage.getBoundingClientRect();
+      const x = (a.left + a.width / 2 - b.left) / b.width;
+      if (x > .25 && x < .78) restX = x;
+    }
+    penI = penJ = 1e6;
+    aim(restX * W, restY * H);
+    hover.x = hover.tx; hover.y = hover.ty;
+    draw();
+    stage.classList.add('live');
+    if ('ResizeObserver' in window) new ResizeObserver(layout).observe(stage);
+    addEventListener('resize', layout);
+    if ('IntersectionObserver' in window) new IntersectionObserver(es => { visible = es[es.length - 1].isIntersecting; if (visible && !settled()) kick(); }).observe(stage);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && !settled()) kick(); });
+    const onReduce = e => { reduce = e.matches; kick(); };
+    if (reduceQuery.addEventListener) reduceQuery.addEventListener('change', onReduce); else if (reduceQuery.addListener) reduceQuery.addListener(onReduce);
+    return { retheme };
+  })();
+
+  /* ---------- Night and day ---------- */
+  const toggle = document.getElementById('theme');
+  const label = () => toggle.setAttribute('aria-label', root.dataset.theme === 'light' ? 'Switch to the night palette' : 'Switch to the day palette');
+  label();
+  toggle.addEventListener('click', () => {
+    const next = root.dataset.theme === 'light' ? 'dark' : 'light';
+    root.dataset.theme = next;
+    try { localStorage.setItem('wdrive-theme', next); } catch (e) {}
+    label();
+    document.querySelector('meta[name="theme-color"]').content = next === 'light' ? '#F5F2EC' : '#0F0C07';
+    field.retheme();
+  });
+})();
+</script>
+</body>
+</html>
