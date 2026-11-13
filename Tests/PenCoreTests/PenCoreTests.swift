@@ -288,6 +288,41 @@ func decode(_ layout: PenLayout, _ report: [UInt8]) -> PenSample {
         #expect(ups(e).last == .up(button: 0, at: CGPoint(x: 500, y: 500), clicks: 2, held: 0))
     }
 
+    @Test func heldSecondTapOfADoubleClickStaysPinned() {
+        // Second tap 8 pt from the first: snapped onto it, but wobble counts from where it landed,
+        // so holding still past the grace period (radius 5) doesn't turn into a drag.
+        var p = PenProcessor()
+        let e = run(&p, [
+            (PenSample(x: 0.5, y: 0.5, pressure: 0.3), 0),
+            (PenSample(x: 0.5, y: 0.5, pressure: 0), 50),
+            (PenSample(x: 0.508, y: 0.5, pressure: 0.3), 100),
+            (PenSample(x: 0.508, y: 0.5, pressure: 0.3), 300),
+            (PenSample(x: 0.509, y: 0.5, pressure: 0.3), 400),
+        ])
+        #expect(!e.contains { if case let .move(_, held) = $0 { held != 0 } else { false } })
+    }
+
+    @Test func tabletModeCarriesPressureWhileStill() {
+        var c = config
+        c.tabletEvents = true
+        var p = PenProcessor()
+        let e = run(&p, [
+            (PenSample(x: 0.5, y: 0.5, pressure: 0.12), 0),
+            (PenSample(x: 0.5, y: 0.5, pressure: 0.5), 10),
+            (PenSample(x: 0.501, y: 0.5, pressure: 0.9), 20),   // pinned by the click guard
+            (PenSample(x: 0.501, y: 0.5, pressure: 0.9), 30),   // nothing changed
+            (PenSample(x: 0.501, y: 0.5, pressure: 0.9, tiltX: 10), 40),
+        ], config: c)
+        let still = Array(repeating: PenEvent.move(CGPoint(x: 500, y: 500), held: 1), count: 3)
+        #expect(Array(e.dropFirst(2)) == still)
+        // Hovering, tilt alone moves nothing.
+        var h = PenProcessor()
+        #expect(run(&h, [(PenSample(x: 0.5, y: 0.5), 0), (PenSample(x: 0.5, y: 0.5, tiltX: 3), 10)], config: c).count == 1)
+        // Mouse mode has no pressure to carry.
+        var q = PenProcessor()
+        #expect(run(&q, [(PenSample(x: 0.5, y: 0.5, pressure: 0.12), 0), (PenSample(x: 0.5, y: 0.5, pressure: 0.5), 10)]).count == 2)
+    }
+
     @Test func offMeansNoPinning() {
         var c = config
         c.tapRadius = 0

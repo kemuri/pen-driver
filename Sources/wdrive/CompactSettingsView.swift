@@ -40,6 +40,10 @@ struct CompactSettingsView: View {
                         TabletSection(model: model)
                         SettingsSection {
                             SettingsGroup {
+                                ToggleSettingRow(title: "Preview follows the pointer",
+                                                 detail: "Off, the yellow dot stays where the pointer lands on the tablet, even over the preview.",
+                                                 isOn: $model.settings.previewFollowsPointer)
+                                SettingsDivider()
                                 SettingRow(title: landscape == .dots ? "Tune the dots" : "Tune the terrain") {
                                     Button("Open") { TuningWindow.of(landscape).show() }.controlSize(.small)
                                 }

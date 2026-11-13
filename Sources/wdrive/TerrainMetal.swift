@@ -607,8 +607,11 @@ final class TerrainCanvas {
 
     fileprivate var fieldTexture: MTLTexture?
     fileprivate var sceneTexture: MTLTexture?
-    private var labelTextures: [MTLTexture?] = [nil, nil]
+    /// As many as frames MTKView keeps in flight, so a texture is only rewritten once the GPU is done with it.
+    private var labelTextures: [MTLTexture?] = [nil, nil, nil]
     private var labelIndex = 0
+    /// Kept between redraws: the labels move with the drifting ground, so they're redrawn most frames.
+    private var labelContext: CGContext?
     private var labelKey: LabelKey?
     private var slots: [Slot?] = [nil, nil]
     private var serial = 0
@@ -627,23 +630,28 @@ final class TerrainCanvas {
     // MARK: Labels
 
     /// The labels drawn into a texture, so filters reach them too. Redrawn only when they
-    /// change, into the other of two textures so the GPU never reads one being written.
+    /// change, into the next of three textures so the GPU never reads one being written.
     fileprivate func labelTexture(_ scene: TerrainRenderer.Scene, size: CGSize, width: Int, height: Int,
                                   device: MTLDevice) -> MTLTexture? {
         guard !scene.labels.isEmpty || !scene.markers.isEmpty else { return nil }
         let key = LabelKey(labels: scene.labels, markers: scene.markers, width: width, height: height, labelSize: scene.tuning.labelSize,
                            lineOpacity: scene.tuning.lineOpacity, haze: scene.tuning.haze, isDay: TerrainPalette.isDay)
         if key == labelKey, let texture = labelTextures[labelIndex] { return texture }
-        labelIndex = 1 - labelIndex
+        labelIndex = (labelIndex + 1) % labelTextures.count
         if labelTextures[labelIndex]?.width != width || labelTextures[labelIndex]?.height != height {
             let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
             descriptor.usage = [.shaderRead]
             descriptor.storageMode = .managed
             labelTextures[labelIndex] = device.makeTexture(descriptor: descriptor)
         }
-        guard let texture = labelTextures[labelIndex],
-              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: Self.bitmapInfo.rawValue) else { return nil }
+        if labelContext?.width != width || labelContext?.height != height {
+            labelContext = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                     space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: Self.bitmapInfo.rawValue)
+        }
+        guard let texture = labelTextures[labelIndex], let context = labelContext else { return nil }
+        context.clear(CGRect(x: 0, y: 0, width: width, height: height))
+        context.saveGState()
+        defer { context.restoreGState() }
         // Points, top-left origin, like the view.
         context.scaleBy(x: CGFloat(width) / size.width, y: CGFloat(height) / size.height)
         context.translateBy(x: 0, y: size.height)

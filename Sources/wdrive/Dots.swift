@@ -625,7 +625,11 @@ final class DotView: NSView, MTKViewDelegate {
     var locate: ((CGSize) -> CGPoint?)?
     /// On: over the view itself, the pointer shows right where it is, wherever `locate` puts it.
     var followsPointerInside = false {
-        didSet { if followsPointerInside != oldValue { updateTrackingAreas() } }
+        didSet {
+            guard followsPointerInside != oldValue else { return }
+            updateTrackingAreas()
+            followPointer(nil)
+        }
     }
     /// Off: clicks go to whatever is underneath, and the dots only follow the pointer.
     var interactive = true
@@ -748,7 +752,7 @@ final class DotView: NSView, MTKViewDelegate {
             return event
         }) { pointerMonitors.append(clicks) }
         if let keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] event in
-            guard let self, let onSpace, event.keyCode == 49, event.window === window, insidePoint != nil,
+            guard let self, let onSpace, event.keyCode == 49, event.window === window, pointOver(nil) != nil,
                   event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty else { return event }
             if !event.isARepeat { onSpace() }
             return nil
@@ -913,15 +917,16 @@ final class DotView: NSView, MTKViewDelegate {
     /// window under the pointer, so one for another window or app means another covers the view.
     /// Without an event (a layout), it stays over the view if it was.
     private func pointerInside(_ event: NSEvent?) -> CGPoint? {
-        guard followsPointerInside, let window, window.isVisible else { return nil }
-        let point: CGPoint
-        if let event {
-            guard event.window === window else { return nil }
-            point = convert(event.locationInWindow, from: nil)
-        } else {
-            guard insidePoint != nil else { return nil }
-            point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
-        }
+        guard followsPointerInside, event != nil || insidePoint != nil else { return nil }
+        return pointOver(event)
+    }
+
+    /// The pointer in the view's coordinates if it's over the view, followed or not. Without an
+    /// event, wherever it is now.
+    private func pointOver(_ event: NSEvent?) -> CGPoint? {
+        guard let window, window.isVisible else { return nil }
+        if let event, event.window !== window { return nil }
+        let point = convert(event?.locationInWindow ?? window.mouseLocationOutsideOfEventStream, from: nil)
         return bounds.contains(point) ? point : nil
     }
 
@@ -960,8 +965,10 @@ final class DotView: NSView, MTKViewDelegate {
             DispatchQueue.main.async { [weak self] in self?.updatePointerHidden() }
             return
         }
-        guard !interactive, pressStart == nil, let point = pointerInside(event) else { return }
-        insidePoint = point
+        // Not followed, the press is where the pointer shows on the view, as for clicks elsewhere.
+        let point = followsPointerInside ? pointerInside(event) : pointOver(event).flatMap { _ in pointerOnView() }
+        guard !interactive, pressStart == nil, let point else { return }
+        if followsPointerInside { insidePoint = point }
         pressIsMonitored = true
         pressStart = CACurrentMediaTime()
         trackpadPressure = nil

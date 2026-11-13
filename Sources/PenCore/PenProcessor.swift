@@ -131,7 +131,10 @@ public struct PenProcessor {
     private var contact: Source?
     private var contactAction: ButtonAction = .nothing
     private var pinned = false
+    /// Where the pointer is held while pinned: the touchdown, or the first tap of a double-click.
     private var anchor = CGPoint.zero
+    /// Where the pen really came down; wobble is measured from here, not from a snapped `anchor`.
+    private var touchdown = CGPoint.zero
     private var downTime: UInt64 = 0
     private var lowerAction: ButtonAction?
     private var upperAction: ButtonAction?
@@ -139,6 +142,10 @@ public struct PenProcessor {
     private var sources = SIMD8<UInt8>()
     private var held: UInt8 = 0
     private var clicks = ContiguousArray(repeating: ClickRecord(), count: 5)
+    /// Something was emitted for the current sample.
+    private var emitted = false
+    /// Pressure and tilt that went out with the last event, for tablet mode.
+    private var lastPressure = 0.0, lastTiltX = 0.0, lastTiltY = 0.0
 
     public private(set) var cursor: CGPoint?
     public var isTouching: Bool { contact != nil }
@@ -205,6 +212,8 @@ public struct PenProcessor {
 
     public mutating func process(_ s: PenSample, config c: PenConfig, now: UInt64, emit: (PenEvent) -> Void) {
         guard s.inRange else { releaseAll(emit: emit); return }
+        emitted = false
+        defer { if c.tabletEvents { carryPressureAndTilt(s, emit) } }
         let (u, v) = Self.oriented(s, c)
         let (p, offset) = Self.place(Self.layoutPoint(u: u, v: v, c), c)
         // Where the pen points on screen, past the edge when it's beyond the area or a display.
@@ -235,7 +244,7 @@ public struct PenProcessor {
         if contact != nil {
             if pinned {
                 let radius = now &- downTime < c.tapGraceNs ? c.tapRadius * 2.5 : c.tapRadius
-                if Self.mm(p, anchor, k) > radius { pinned = false }
+                if Self.mm(p, touchdown, k) > radius { pinned = false }
             }
             if pinned { moveTo(anchor, emit) } else { follow(p, beyond: beyond, c, emit) }
         } else if !pressed {
@@ -258,6 +267,7 @@ public struct PenProcessor {
             contactAction = action
             pinned = c.tapRadius > 0
             anchor = point
+            touchdown = p
             downTime = now
             if let mb = action.mouseButton { press(src, mb, c, now, emit) }
         }
@@ -268,6 +278,17 @@ public struct PenProcessor {
         side(.upper, isDown: s.secondaryBarrel && !s.eraser, action: c.upper, state: &upper, c, now, emit)
         lowerAction = lower
         upperAction = upper
+    }
+
+    /// Tablet mode: pressure and tilt only reach apps on pointer events, and a pen holding still
+    /// (or pinned by the click guard) makes none. When they change on the surface with nothing else
+    /// to carry them, a move to where the pointer already is does. Not while hovering: tilt jitter
+    /// would keep the pointer from ever resting, which edge-triggered UI like the Dock waits for.
+    private mutating func carryPressureAndTilt(_ s: PenSample, _ emit: (PenEvent) -> Void) {
+        let changed = s.pressure != lastPressure || s.tiltX != lastTiltX || s.tiltY != lastTiltY
+        lastPressure = s.pressure; lastTiltX = s.tiltX; lastTiltY = s.tiltY
+        guard changed, !emitted, contact != nil, let cur = cursor else { return }
+        emit(.move(cur, held: held))
     }
 
     /// Lets go of everything, e.g. when the pen leaves the tablet or the driver is disabled.
@@ -302,6 +323,7 @@ public struct PenProcessor {
         let nearby = Self.mm(at, last.point, Self.pointsPerMM(c)) <= max(0.5, c.tapRadius * 2.5)
         let count = last.count > 0 && now &- last.time <= c.doubleClickNs && nearby ? last.count + 1 : 1
         clicks[mb] = ClickRecord(time: now, point: at, count: count)
+        emitted = true
         emit(.down(button: mb, at: at, clicks: count, held: held))
     }
 
@@ -310,6 +332,7 @@ public struct PenProcessor {
         sources[mb] &= ~src.rawValue
         guard sources[mb] == 0 else { return }
         held &= ~(1 << UInt8(mb))
+        emitted = true
         emit(.up(button: mb, at: cursor ?? anchor, clicks: clicks[mb].count, held: held))
     }
 
@@ -335,6 +358,7 @@ public struct PenProcessor {
     private mutating func moveTo(_ point: CGPoint, _ emit: (PenEvent) -> Void) {
         if let cur = cursor, abs(cur.x - point.x) < 0.01, abs(cur.y - point.y) < 0.01 { return }
         cursor = point
+        emitted = true
         emit(.move(point, held: held))
     }
 

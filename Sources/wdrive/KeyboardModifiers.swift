@@ -40,6 +40,16 @@ final class KeyboardModifiers {
         self.manager = manager
     }
 
+    /// Opens the keyboards again, e.g. after Input Monitoring was granted: opened without it,
+    /// the manager sees them but gets none of their input.
+    func reopen() {
+        guard let manager else { return }
+        IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
+        held = [:]
+        update()
+        IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
+    }
+
     private func changed(_ value: IOHIDValue) {
         let element = IOHIDValueGetElement(value)
         let key = IOHIDElementGetUsagePage(element) << 16 | IOHIDElementGetUsage(element)

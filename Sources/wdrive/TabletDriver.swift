@@ -140,8 +140,10 @@ final class TabletDriver: @unchecked Sendable {
 
     /// Try again to open devices that failed, e.g. after Input Monitoring was granted,
     /// and to take exclusive control of ones we had to share (e.g. after OpenTabletDriver quit).
-    func retryFailedDevices() {
+    /// Keyboards too, when Input Monitoring was just granted: they were opened without it.
+    func retryFailedDevices(reopenKeyboards: Bool = false) {
         perform { [self] in
+            if reopenKeyboards { output.modifiers.reopen() }
             guard enabled else { return }
             for d in devices where d.status == .active(exclusive: false) {
                 processor.releaseAll(emit: output.post)

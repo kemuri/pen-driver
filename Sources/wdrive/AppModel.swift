@@ -29,6 +29,9 @@ struct Settings: Equatable {
     var enabled = true
     var showMenuBarIcon = true
     var output = PenOutput.mouse
+    /// Over the tablet preview, the pen's dot is right under the pointer. Off, it stays where
+    /// the pointer lands on the tablet, as everywhere else.
+    var previewFollowsPointer = true
 }
 
 /// What apps see of the pen.
@@ -44,7 +47,7 @@ enum PenOutput: String, Codable, CaseIterable, Identifiable {
 extension Settings: Codable {
     enum CodingKeys: String, CodingKey {
         case upper, lower, eraser, tipThreshold, tapStability, display, keepProportions, leftHanded
-        case area, proportionalArea, customArea, layout, enabled, showMenuBarIcon, output
+        case area, proportionalArea, customArea, layout, enabled, showMenuBarIcon, output, previewFollowsPointer
     }
 
     /// Missing or unreadable keys fall back to defaults, so new settings never wipe old ones.
@@ -57,20 +60,35 @@ extension Settings: Codable {
         upper = value(.upper, d.upper)
         lower = value(.lower, d.lower)
         eraser = value(.eraser, d.eraser)
-        tipThreshold = value(.tipThreshold, d.tipThreshold)
+        tipThreshold = min(max(value(.tipThreshold, d.tipThreshold), 0.01), 0.5)
         let step = Self.tapStabilityStep
         tapStability = min((value(.tapStability, d.tapStability) / step).rounded() * step, Self.tapStabilityRange.upperBound)
         display = value(.display, d.display)
         keepProportions = value(.keepProportions, d.keepProportions)
         leftHanded = value(.leftHanded, d.leftHanded)
-        area = value(.area, d.area)
-        proportionalArea = value(.proportionalArea, d.proportionalArea)
+        area = Self.sane(value(.area, d.area)) ?? d.area
+        proportionalArea = Self.sane(value(.proportionalArea, d.proportionalArea)) ?? d.proportionalArea
         customArea = value(.customArea, d.customArea)
         layout = value(.layout, d.layout)
         enabled = value(.enabled, d.enabled)
         showMenuBarIcon = value(.showMenuBarIcon, d.showMenuBarIcon)
         output = value(.output, d.output)
+        previewFollowsPointer = value(.previewFollowsPointer, d.previewFollowsPointer)
     }
+}
+
+extension Settings {
+    /// An area that fits on the tablet and is big enough to use, or nil.
+    static func sane(_ r: CGRect) -> CGRect? {
+        guard r.width.isFinite, r.height.isFinite, r.width >= 0.05, r.height >= 0.05 else { return nil }
+        let w = min(r.width, 1), h = min(r.height, 1)
+        return CGRect(x: min(max(r.minX, 0), 1 - w), y: min(max(r.minY, 0), 1 - h), width: w, height: h)
+    }
+}
+
+struct LiveContact: Equatable {
+    var inRange = false
+    var touching = false
 }
 
 /// How the area fills the tablet: the displays' shape, the whole tablet, or drawn by hand.
@@ -103,6 +121,9 @@ final class AppModel {
     private(set) var defaultLayout: [String: CGPoint] = [:]
     private(set) var tablets: [TabletInfo] = []
     private(set) var live = LiveState()
+    /// Just whether the pen is near and touching, for views that don't follow it around:
+    /// unlike `live`, it doesn't change while the pen moves.
+    private(set) var liveContact = LiveContact()
     private(set) var inputMonitoringGranted = true
     private(set) var accessibilityGranted = true
     private(set) var otherDriverPIDs: [pid_t] = []
@@ -174,6 +195,8 @@ final class AppModel {
             guard let self else { return }
             let state = self.driver.live
             if state != self.live { self.live = state }
+            let contact = LiveContact(inRange: state.inRange, touching: state.tip || state.eraser)
+            if contact != self.liveContact { self.liveContact = contact }
         }
     }
 
@@ -372,12 +395,16 @@ final class AppModel {
 
     private func poll() {
         let input = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
-        if input && !inputMonitoringGranted { driver.retryFailedDevices() }
+        if input && !inputMonitoringGranted { driver.retryFailedDevices(reopenKeyboards: true) }
         if input != inputMonitoringGranted { inputMonitoringGranted = input }
         let post = CGPreflightPostEventAccess()
         if post != accessibilityGranted { accessibilityGranted = post }
         let others = ProcessList.pids(named: ["OpenTabletDriver.Daemon", "OpenTabletDriver.UX.MacOS"])
-        if others != otherDriverPIDs { otherDriverPIDs = others }
+        if others != otherDriverPIDs {
+            // It quit (on its own, or slower than `quitOtherDriver` waits): take the tablet back.
+            if others.isEmpty { driver.retryFailedDevices() }
+            otherDriverPIDs = others
+        }
         let login = SMAppService.mainApp.status == .enabled
         if login != openAtLogin { openAtLogin = login }
     }
