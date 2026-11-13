@@ -2,7 +2,7 @@
 # Builds "build/wdrive.app" and installs it to /Applications, the copy that runs (see
 # Scripts/install.sh).
 #   --release      universal (Apple silicon + Intel), Developer ID, hardened runtime: ready to notarize.
-#                  Built with WDRIVE_RELEASE, which leaves out the development-only dot tuning.
+#                  Built with WDRIVE_RELEASE, which leaves out the development-only dot tuning window.
 #   --no-install   leave it in build/
 set -euo pipefail
 cd "${0:A:h}"

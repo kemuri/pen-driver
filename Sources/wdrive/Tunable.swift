@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 /// One tuning control: a slider over `range`, or a menu of `choices`.
 struct TuningParameter<Tuning>: Identifiable {
@@ -47,5 +47,46 @@ extension Tunable {
     func save(defaultsKey: String) {
         let values = Dictionary(uniqueKeysWithValues: Self.parameters.map { ($0.key, self[keyPath: $0.keyPath]) })
         UserDefaults.standard.set(values, forKey: defaultsKey)
+    }
+}
+
+/// Every parameter, in its sections, and the way back to the defaults.
+struct TuningControls<Tuning: Tunable>: View {
+    @Binding var tuning: Tuning
+    var defaults = Tuning()
+
+    var body: some View {
+        ForEach(Tuning.sections, id: \.title) { section in
+            SettingsSection(section.title) {
+                SettingsGroup {
+                    ForEach(Array(section.parameters.enumerated()), id: \.element.id) { i, p in
+                        if i > 0 { SettingsDivider() }
+                        control(p)
+                    }
+                }
+            }
+        }
+        SettingsSection {
+            SettingsGroup {
+                SettingRow(title: "Defaults") {
+                    Button("Reset") { tuning = defaults }
+                        .controlSize(.small)
+                        .disabled(tuning == defaults)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func control(_ p: TuningParameter<Tuning>) -> some View {
+        let value = Binding(get: { tuning[keyPath: p.keyPath] }, set: { tuning[keyPath: p.keyPath] = $0 })
+        if let choices = p.choices {
+            PickerSettingRow(title: p.title, selection: value) {
+                ForEach(choices.indices, id: \.self) { Text(choices[$0]).tag(Double($0)) }
+            }
+        } else {
+            SliderSettingRow(title: p.title, valueText: p.format(value.wrappedValue), value: value,
+                             range: p.range, step: p.step)
+        }
     }
 }

@@ -137,9 +137,9 @@ enum AppWindows {
     }
 }
 
-/// `--snapshot <file.png> [--page mapping|settings | --tuning | --dots-panel] [--width <points>]
-/// [--height <points>] [--dark]`: renders the settings window (or, in development builds, a tuning
-/// panel) with sample data and quits.
+/// `--snapshot <file.png> [--page mapping|settings | --dots-panel | --tuning] [--width <points>]
+/// [--height <points>] [--dark]`: renders the settings window, the full-screen dots' panel or (in
+/// development builds) the dot tuning window with sample data and quits.
 enum Snapshot {
     static var path: String? { argument("--snapshot") }
 
@@ -153,11 +153,12 @@ enum Snapshot {
         let args = CommandLine.arguments
         var window = SettingsWindow.shared.makeWindow(page: argument("--page").flatMap(CompactPage.init) ?? .mapping)
         var size = SettingsWindow.defaultSize
-        #if !WDRIVE_RELEASE
         if args.contains("--dots-panel") {
             window = DotsFullScreen.shared.makePanel()
             size = window.frame.size
-        } else if args.contains("--tuning") {
+        }
+        #if !WDRIVE_RELEASE
+        if args.contains("--tuning") {
             window = DotTuningWindow.shared.makeWindow()
             size = NSSize(width: 340, height: 640)
         }

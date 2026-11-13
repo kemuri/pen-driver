@@ -88,9 +88,7 @@ final class FullScreenDotStore {
             view.hidesPointer = { [weak self] _ in self?.isPointerOnControls == false }
             window.contentView = view
             windows.append(window)
-            #if !WDRIVE_RELEASE
             gears.append(makeGear(on: screen))
-            #endif
         }
         store.onChange = { [weak self] tuning in
             self?.windows.forEach { ($0.contentView as? DotView)?.tuning = tuning }
@@ -147,8 +145,7 @@ final class FullScreenDotStore {
         return (gears + (panel.map { [$0] } ?? [])).contains { $0.frame.contains(mouse) }
     }
 
-    #if !WDRIVE_RELEASE
-    /// Development builds only: a gear in each display's corner opens the full-screen tuning.
+    /// A gear in each display's corner opens the full-screen tuning.
     private func makeGear(on screen: NSScreen) -> NSWindow {
         let size = Self.gearSize
         let frame = NSRect(x: screen.frame.maxX - Self.margin - size, y: screen.frame.maxY - Self.margin - size,
@@ -202,7 +199,6 @@ final class FullScreenDotStore {
         panel.delegate = self
         return panel
     }
-    #endif
 
     func windowWillClose(_ notification: Notification) {
         panel = nil
@@ -218,7 +214,6 @@ final class FullScreenDotStore {
     }
 }
 
-#if !WDRIVE_RELEASE
 /// Everything about the full-screen dots, while looking at them.
 private struct FullScreenTuningPanel: View {
     @Bindable private var store = FullScreenDotStore.shared
@@ -247,7 +242,6 @@ private struct FullScreenTuningPanel: View {
         .ignoresSafeArea()
     }
 }
-#endif
 
 extension DotTuning {
     /// Everything measured in points, `k` times as big.

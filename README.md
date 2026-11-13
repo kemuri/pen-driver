@@ -77,8 +77,9 @@ HID digitizer descriptor but hasn't been tested on hardware yet; reports welcome
 
     "build/wdrive.app/Contents/MacOS/wdrive" --list-tablets
     "build/wdrive.app/Contents/MacOS/wdrive" --snapshot out.png [--page mapping|settings] [--dark]
-    "build/wdrive.app/Contents/MacOS/wdrive" --snapshot out.png --tuning|--dots-panel [--dark]   # development builds only
+    "build/wdrive.app/Contents/MacOS/wdrive" --snapshot out.png --dots-panel [--dark]
+    "build/wdrive.app/Contents/MacOS/wdrive" --snapshot out.png --tuning [--dark]   # development builds only
 
-Development builds (`./build.sh`, `swift build`) have a "Tune the dots" row in settings, a
-"Tune Dots…" menu on the preview and a gear on the full-screen dots. Release builds
-(`./build.sh --release`, which `Scripts/release.sh` uses) leave all of that out.
+Development builds (`./build.sh`, `swift build`) also have a "Tune the dots" row in settings and
+a "Tune Dots…" menu on the preview, for the preview's dots. Release builds (`./build.sh --release`,
+which `Scripts/release.sh` uses) leave those out; the full-screen dots' own gear and panel are in both.
