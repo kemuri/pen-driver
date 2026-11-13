@@ -14,12 +14,11 @@ enum CompactPage: String {
     init(page: CompactPage = .mapping) { self.page = page }
 }
 
-/// The default settings window: everything about the tablet on one page, the rest behind the
-/// gear in the title bar. The tablet shows the dot grid, or in the terrain window, the terrain.
+/// The settings window: everything about the tablet on one page, the rest behind the gear in
+/// the title bar. The tablet shows the dot grid.
 struct CompactSettingsView: View {
     @Bindable var model: AppModel
     let navigation: CompactNavigation
-    var landscape = Landscape.dots
 
     var body: some View {
         VStack(spacing: 0) {
@@ -31,7 +30,7 @@ struct CompactSettingsView: View {
                     case .mapping:
                         TabletStatus(model: model)
                         Notices(model: model)
-                        TabletSurface(model: model, style: landscape == .dots ? .dots : .terrain)
+                        TabletSurface(model: model)
                         CompactMappingGroup(model: model)
                         PenSection(model: model)
                     case .settings:
@@ -43,19 +42,12 @@ struct CompactSettingsView: View {
                                 ToggleSettingRow(title: "Preview follows the pointer",
                                                  detail: "Off, the yellow dot stays where the pointer lands on the tablet, even over the preview.",
                                                  isOn: $model.settings.previewFollowsPointer)
+                                #if !WDRIVE_RELEASE
                                 SettingsDivider()
-                                SettingRow(title: landscape == .dots ? "Tune the dots" : "Tune the terrain") {
-                                    Button("Open") { TuningWindow.of(landscape).show() }.controlSize(.small)
+                                SettingRow(title: "Tune the dots") {
+                                    Button("Open") { DotTuningWindow.shared.show() }.controlSize(.small)
                                 }
-                                SettingsDivider()
-                                SettingRow(title: landscape == .dots ? "Terrain settings" : "Dot settings") {
-                                    Button("Open") { (landscape == .dots ? SettingsWindow.terrain : SettingsWindow.shared).show() }
-                                        .controlSize(.small)
-                                }
-                                SettingsDivider()
-                                SettingRow(title: "Classic settings") {
-                                    Button("Open") { SettingsWindow.classic.show() }.controlSize(.small)
-                                }
+                                #endif
                             }
                         }
                     }
@@ -113,7 +105,7 @@ struct CompactTitlebar: View {
 }
 
 /// A symbol button that works in the title bar. The title bar moves the window on any click
-/// whose view lets it, and SwiftUI's buttons do; this one doesn't, like the classic header's terrain.
+/// whose view lets it, and SwiftUI's buttons do; this one doesn't.
 struct TitlebarButton: NSViewRepresentable {
     let symbol: String
     let active: Bool
@@ -165,7 +157,7 @@ private struct Wordmark: View {
         let e = Text("E").font(.system(size: size, weight: .light)).tracking(-0.7166)
         let r2 = Text("R").font(.system(size: size, weight: .thin))
         Text("\(w)\(d)\(r)\(i)\(v)\(e)\(r2)")
-            .foregroundStyle(Color(nsColor: TerrainPalette.adaptiveInk))
+            .foregroundStyle(Color(nsColor: Palette.adaptiveInk))
             .opacity(0.2)
             .lineLimit(1)
             .fixedSize()

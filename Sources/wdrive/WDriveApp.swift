@@ -11,10 +11,9 @@ struct WDriveApp: App {
         let model = AppModel(preview: Snapshot.path != nil)
         _model = State(initialValue: model)
         SettingsWindow.shared.model = model
-        SettingsWindow.classic.model = model
-        SettingsWindow.terrain.model = model
-        TuningWindow.terrain.model = model
-        TuningWindow.dots.model = model
+        #if !WDRIVE_RELEASE
+        DotTuningWindow.shared.model = model
+        #endif
     }
 
     var body: some Scene {
@@ -32,10 +31,6 @@ private struct MenuContent: View {
     var body: some View {
         Button("Settings…") { SettingsWindow.shared.show() }
             .keyboardShortcut(",")
-        Button("Terrain Settings…") { SettingsWindow.terrain.show() }
-        Button("Classic Settings…") { SettingsWindow.classic.show() }
-        Button("Terrain Tuning…") { TuningWindow.terrain.show() }
-        Button("Dot Tuning…") { TuningWindow.dots.show() }
         Toggle("Pen Enabled", isOn: $model.settings.enabled)
         Divider()
         Button("Quit wdrive") { NSApp.terminate(nil) }
@@ -67,29 +62,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// A settings window. wdrive is a menu bar app; while one of its windows is open it also
-/// shows in the Dock and app switcher, like System Settings.
+/// The settings window: one page with the dot grid on the tablet, the rest behind the gear.
+/// wdrive is a menu bar app; while one of its windows is open it also shows in the Dock and
+/// app switcher, like System Settings.
 @MainActor
 final class SettingsWindow: NSObject, NSWindowDelegate {
-    enum Style: String {
-        /// The default: one page with the dot grid on the tablet, the rest behind the gear.
-        case dots
-        /// The same with the terrain on the tablet.
-        case terrain
-        /// The original window under the terrain header, in tabs.
-        case classic
-    }
-
-    static let shared = SettingsWindow(style: .dots)
-    static let terrain = SettingsWindow(style: .terrain)
-    static let classic = SettingsWindow(style: .classic)
+    static let shared = SettingsWindow()
     var model: AppModel!
-    let style: Style
     private var window: NSWindow?
 
-    private init(style: Style) {
-        self.style = style
-    }
+    private override init() {}
 
     func show() {
         let window = self.window ?? makeWindow()
@@ -99,45 +81,28 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         NSApp.activate()
     }
 
-    var defaultSize: NSSize {
-        switch style {
-        case .dots, .terrain: NSSize(width: SettingsLayout.compactWidth, height: SettingsLayout.compactHeight)
-        case .classic: NSSize(width: SettingsLayout.width, height: SettingsLayout.height)
-        }
-    }
+    static let defaultSize = NSSize(width: SettingsLayout.width, height: SettingsLayout.height)
 
-    func makeWindow(tab: SettingsTab = .mapping, page: CompactPage = .mapping) -> NSWindow {
-        func hosting(_ view: some View) -> NSView {
-            let host = NSHostingView(rootView: view)
-            host.sizingOptions = []
-            return host
-        }
-        let navigation = style == .classic ? nil : CompactNavigation(page: page)
-        let host = switch style {
-        case .dots: hosting(CompactSettingsView(model: model, navigation: navigation!, landscape: .dots))
-        case .terrain: hosting(CompactSettingsView(model: model, navigation: navigation!, landscape: .terrain))
-        case .classic: hosting(SettingsView(model: model, tab: tab))
-        }
-        let size = defaultSize
+    func makeWindow(page: CompactPage = .mapping) -> NSWindow {
+        let navigation = CompactNavigation(page: page)
+        let host = NSHostingView(rootView: CompactSettingsView(model: model, navigation: navigation))
+        host.sizingOptions = []
+        let size = Self.defaultSize
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
         AppWindows.applyChrome(window)
-        if let navigation { CompactTitlebar.install(in: window, navigation: navigation) }
+        CompactTitlebar.install(in: window, navigation: navigation)
         window.title = "wdrive"
         window.contentView = host
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.contentMinSize = NSSize(width: size.width, height: 420)
-        let (model, watcher) = (model!, style.rawValue)
+        let model = model!
         _ = window.observeForeground { [weak window] in
-            model.setLiveUpdates(window?.isInForeground == true, for: watcher)
+            model.setLiveUpdates(window?.isInForeground == true, for: "settings")
         }
-        let autosave = switch style {
-        case .dots: "DotSettingsPanel"
-        case .terrain: "CompactSettingsPanel"
-        case .classic: "SettingsPanel"
-        }
+        let autosave = "DotSettingsPanel"
         if !window.setFrameUsingName(autosave) { window.center() }
         window.setFrameAutosaveName(autosave)
         self.window = window
@@ -172,9 +137,9 @@ enum AppWindows {
     }
 }
 
-/// `--snapshot <file.png> [--page mapping|settings] [--terrain | --classic [--tab mapping|general|about]
-/// | --tuning terrain|dots | --dots-panel] [--width <points>] [--height <points>] [--dark]`: renders a settings
-/// window with sample data and quits.
+/// `--snapshot <file.png> [--page mapping|settings | --tuning | --dots-panel] [--width <points>]
+/// [--height <points>] [--dark]`: renders the settings window (or, in development builds, a tuning
+/// panel) with sample data and quits.
 enum Snapshot {
     static var path: String? { argument("--snapshot") }
 
@@ -186,19 +151,17 @@ enum Snapshot {
 
     @MainActor static func write(to path: String) {
         let args = CommandLine.arguments
-        let settings = args.contains("--classic") ? SettingsWindow.classic : args.contains("--terrain") ? SettingsWindow.terrain : SettingsWindow.shared
-        let window: NSWindow
-        var size = settings.defaultSize
+        var window = SettingsWindow.shared.makeWindow(page: argument("--page").flatMap(CompactPage.init) ?? .mapping)
+        var size = SettingsWindow.defaultSize
+        #if !WDRIVE_RELEASE
         if args.contains("--dots-panel") {
             window = DotsFullScreen.shared.makePanel()
             size = window.frame.size
-        } else if let tuning = argument("--tuning").flatMap(Landscape.init) {
-            window = TuningWindow.of(tuning).makeWindow()
+        } else if args.contains("--tuning") {
+            window = DotTuningWindow.shared.makeWindow()
             size = NSSize(width: 340, height: 640)
-        } else {
-            window = settings.makeWindow(tab: argument("--tab").flatMap(SettingsTab.init) ?? .mapping,
-                                         page: argument("--page").flatMap(CompactPage.init) ?? .mapping)
         }
+        #endif
         // The landscapes read the app's.
         NSApp.appearance = NSAppearance(named: args.contains("--dark") ? .darkAqua : .aqua)
         window.setFrameAutosaveName("")

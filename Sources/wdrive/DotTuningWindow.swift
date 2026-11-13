@@ -1,20 +1,14 @@
+#if !WDRIVE_RELEASE
 import AppKit
 import SwiftUI
 
-/// Live controls for a landscape, the terrain or the dots, with its own copy to play with.
+/// Development builds only: live controls for the dots, under a preview of them.
 @MainActor
-final class TuningWindow: NSObject, NSWindowDelegate {
-    static let terrain = TuningWindow(landscape: .terrain)
-    static let dots = TuningWindow(landscape: .dots)
-    static func of(_ landscape: Landscape) -> TuningWindow { landscape == .dots ? dots : terrain }
+final class DotTuningWindow: NSObject, NSWindowDelegate {
+    static let shared = DotTuningWindow()
 
     var model: AppModel!
-    let landscape: Landscape
     private var window: NSWindow?
-
-    private init(landscape: Landscape) {
-        self.landscape = landscape
-    }
 
     func show() {
         let window = self.window ?? makeWindow()
@@ -26,35 +20,20 @@ final class TuningWindow: NSObject, NSWindowDelegate {
 
     func makeWindow() -> NSWindow {
         let model = model!
-        let pen = { model.driver.live }
-        func hosting(_ view: some View) -> NSView {
-            let host = NSHostingView(rootView: view)
-            host.sizingOptions = []
-            return host
-        }
-        let host = switch landscape {
-        case .terrain:
-            hosting(TuningView(
-                tuning: Bindable(TerrainStore.shared).tuning, title: "Terrain", landscape: .terrain, pen: pen,
-                note: "The circle follows the pointer across all your displays. Press the header to raise a hill: pen pressure sets how big it gets, and a Force Touch trackpad works too."))
-        case .dots:
-            hosting(TuningView(
-                tuning: Bindable(DotStore.shared).tuning, title: "Dots", landscape: .dots, pen: pen,
-                note: "The dots stir as the pointer passes over them, wherever it is on your displays. Press the header to raise a hill: pen pressure sets how big it gets, and a Force Touch trackpad works too."))
-        }
+        let host = NSHostingView(rootView: DotTuningView(pen: { model.driver.live }))
+        host.sizingOptions = []
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 340, height: 640),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
         // Same chrome as the settings window.
         AppWindows.applyChrome(window)
-        window.title = landscape == .dots ? "Dots" : "Terrain"
+        window.title = "Dots"
         window.contentView = host
         window.isReleasedWhenClosed = false
         window.delegate = self
-        window.contentMinSize = NSSize(width: SettingsLayout.width, height: 420)
-        let autosave = landscape == .dots ? "DotsPanel" : "TerrainPanel"
-        if !window.setFrameUsingName(autosave) { window.center() }
-        window.setFrameAutosaveName(autosave)
+        window.contentMinSize = NSSize(width: SettingsLayout.panelMinWidth, height: 420)
+        if !window.setFrameUsingName("DotsPanel") { window.center() }
+        window.setFrameAutosaveName("DotsPanel")
         return window
     }
 
@@ -63,34 +42,22 @@ final class TuningWindow: NSObject, NSWindowDelegate {
     }
 }
 
-struct TuningView<Tuning: Tunable>: View {
-    @Binding var tuning: Tuning
-    let title: String
-    let landscape: Landscape
+private struct DotTuningView: View {
+    @Bindable private var store = DotStore.shared
     let pen: () -> LiveState
-    let note: String
-    @AppStorage private var previewHeight: Double
+    @AppStorage("dotsPreviewHeight") private var previewHeight = 180.0
     @State private var dragStartHeight: Double?
-
-    init(tuning: Binding<Tuning>, title: String, landscape: Landscape, pen: @escaping () -> LiveState, note: String) {
-        _tuning = tuning
-        self.title = title
-        self.landscape = landscape
-        self.pen = pen
-        self.note = note
-        _previewHeight = AppStorage(wrappedValue: 180, "\(landscape.rawValue)PreviewHeight")
-    }
 
     var body: some View {
         VStack(spacing: 0) {
-            SettingsHeader(title: title, pen: pen, height: previewHeight, landscape: landscape)
+            header
             resizeHandle
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(note)
+                    Text("The dots stir as the pointer passes over them, wherever it is on your displays. Press the header to raise a hill: pen pressure sets how big it gets, and a Force Touch trackpad works too.")
                         .settingsDetailStyle()
                         .padding(.horizontal, 8)
-                    TuningControls(tuning: $tuning)
+                    TuningControls(tuning: $store.tuning)
                 }
                 .frame(maxWidth: SettingsLayout.maxContentWidth)
                 .frame(maxWidth: .infinity)
@@ -106,6 +73,23 @@ struct TuningView<Tuning: Tunable>: View {
         .ignoresSafeArea()
     }
 
+    /// The dots under the title. They also move the window when dragged: the header fills the title bar.
+    private var header: some View {
+        SettingsLayout.paper
+            .overlay { DotSurface(tuning: store.tuning, pen: pen) }
+            .frame(height: previewHeight)
+            .overlay(alignment: .bottom) {
+                Text("Dots")
+                    .font(.system(size: 24, weight: .bold))
+                    .foregroundStyle(Color(nsColor: Palette.adaptiveInk))
+                    .lineLimit(1)
+                    .frame(maxWidth: SettingsLayout.maxContentWidth, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 16)
+                    .allowsHitTesting(false)
+            }
+    }
+
     /// Drag to make the preview taller or shorter.
     private var resizeHandle: some View {
         Capsule()
@@ -114,9 +98,7 @@ struct TuningView<Tuning: Tunable>: View {
             .frame(maxWidth: .infinity)
             .frame(height: 10)
             .contentShape(Rectangle())
-            .onHover { inside in
-                if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() }
-            }
+            .pointerStyle(.frameResize(position: .bottom))
             .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
                 .onChanged { drag in
                     let start = dragStartHeight ?? previewHeight
@@ -167,3 +149,4 @@ struct TuningControls<Tuning: Tunable>: View {
         }
     }
 }
+#endif

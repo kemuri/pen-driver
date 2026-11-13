@@ -605,7 +605,7 @@ struct DotCursor: Equatable {
     var press = 0.0
 }
 
-/// Shows the dots and plays with the pointer like `TerrainView`: a bump follows it across all
+/// Shows the dots and plays with the pointer: a bump follows it across all
 /// the displays and stirs the dots as it moves, and pressing (here, or anywhere else) raises a
 /// hill there. Dragging past a few points moves the window instead. Frames are drawn only by the
 /// display link, however often the pointer reports in.
@@ -661,7 +661,7 @@ final class DotView: NSView, MTKViewDelegate {
     private var insidePoint: CGPoint?
 
     private let field = DotField()
-    private let metalView: TerrainMetalView?
+    private let metalView: DotMetalView?
     private var link: CADisplayLink?
     private var lastTick: CFTimeInterval?
     private var foregroundObservers: [NSObjectProtocol] = []
@@ -681,7 +681,7 @@ final class DotView: NSView, MTKViewDelegate {
 
     override init(frame: NSRect) {
         // `--snapshot` can't read a Metal layer back, so it renders offscreen in `draw(_:)`.
-        metalView = Snapshot.path == nil ? DotRenderer.shared.map { TerrainMetalView(device: $0.device) } : nil
+        metalView = Snapshot.path == nil ? DotRenderer.shared.map { DotMetalView(device: $0.device) } : nil
         super.init(frame: frame)
         clipsToBounds = true
         if let metalView {
@@ -890,6 +890,7 @@ final class DotView: NSView, MTKViewDelegate {
         trackpadPressure = max(trackpadPressure ?? 0, 0.3 + 0.7 * progress)
     }
 
+    #if !WDRIVE_RELEASE
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = NSMenu()
         let item = NSMenuItem(title: "Tune Dots…", action: #selector(openTuning), keyEquivalent: "")
@@ -898,7 +899,8 @@ final class DotView: NSView, MTKViewDelegate {
         return menu
     }
 
-    @objc private func openTuning() { TuningWindow.dots.show() }
+    @objc private func openTuning() { DotTuningWindow.shared.show() }
+    #endif
 
     /// The pointer anywhere on the displays, as macOS arranges them, mapped onto the view.
     private func pointerOnView() -> CGPoint? {

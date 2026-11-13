@@ -1,7 +1,8 @@
 #!/bin/zsh
 # Builds "build/wdrive.app" and installs it to /Applications, the copy that runs (see
 # Scripts/install.sh).
-#   --release      universal (Apple silicon + Intel), Developer ID, hardened runtime: ready to notarize
+#   --release      universal (Apple silicon + Intel), Developer ID, hardened runtime: ready to notarize.
+#                  Built with WDRIVE_RELEASE, which leaves out the development-only dot tuning.
 #   --no-install   leave it in build/
 set -euo pipefail
 cd "${0:A:h}"
@@ -15,9 +16,9 @@ for arg in "$@"; do
   esac
 done
 
-if (( RELEASE )); then ARCHS=(--arch arm64 --arch x86_64); else ARCHS=(--arch arm64); fi
-swift build -c release $ARCHS
-BIN="$(swift build -c release $ARCHS --show-bin-path)/wdrive"
+if (( RELEASE )); then FLAGS=(--arch arm64 --arch x86_64 -Xswiftc -DWDRIVE_RELEASE); else FLAGS=(--arch arm64); fi
+swift build -c release $FLAGS
+BIN="$(swift build -c release $FLAGS --show-bin-path)/wdrive"
 
 APP="build/wdrive.app"
 rm -rf "$APP"

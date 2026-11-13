@@ -1,80 +1,6 @@
 import PenCore
 import SwiftUI
 
-enum SettingsTab: String, CaseIterable, Identifiable {
-    case mapping, general, about
-    var id: Self { self }
-    var title: String { rawValue.capitalized }
-}
-
-/// The settings under a coloured header, one tab at a time in a scrolling column.
-struct SettingsView: View {
-    @Bindable var model: AppModel
-    @State private var tab: SettingsTab
-    @State private var showsTopFade = false
-
-    init(model: AppModel, tab: SettingsTab = .mapping) {
-        self.model = model
-        _tab = State(initialValue: tab)
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            SettingsHeader(title: "wdrive", pen: { model.driver.live })
-            Picker("Settings", selection: $tab) {
-                ForEach(SettingsTab.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(maxWidth: SettingsLayout.maxContentWidth)
-            .padding(.horizontal, 16)
-            .padding(.top, 12)
-            .padding(.bottom, 2)
-            ZStack(alignment: .top) {
-                ScrollView {
-                    ScrollOffsetObserver { offset in
-                        if offset > 12, !showsTopFade { showsTopFade = true }
-                        else if offset <= 1, showsTopFade { showsTopFade = false }
-                    }
-                    .frame(width: 0, height: 0)
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        switch tab {
-                        case .mapping:
-                            TabletStatus(model: model)
-                            Notices(model: model)
-                            MappingSection(model: model)
-                        case .general:
-                            TabletStatus(model: model)
-                            Notices(model: model)
-                            GeneralGroup(model: model)
-                            PenSection(model: model)
-                        case .about:
-                            AboutHeader()
-                            TabletSection(model: model)
-                        }
-                    }
-                    .frame(maxWidth: SettingsLayout.maxContentWidth)
-                    .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 12)
-                    .padding(.bottom, 20)
-                    .background(OverlayScroller())
-                }
-                // Each tab starts at the top.
-                .id(tab)
-                ProgressiveTopFade(isVisible: showsTopFade)
-                    .allowsHitTesting(false)
-                    .transaction { $0.animation = nil }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background { WindowMaterialBackground() }
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .ignoresSafeArea()
-    }
-}
-
 // MARK: - Status
 
 struct TabletStatus: View {
@@ -181,46 +107,6 @@ struct GeneralGroup: View {
 }
 
 // MARK: - Mapping
-
-private struct MappingSection: View {
-    @Bindable var model: AppModel
-
-    var body: some View {
-        SettingsSection("Mapping") {
-            SettingsGroup {
-                VStack(alignment: .leading, spacing: 8) {
-                    TabletSurface(model: model)
-                        .aspectRatio(model.tabletSizeMM.width / model.tabletSizeMM.height, contentMode: .fit)
-                        .frame(maxWidth: .infinity)
-                    let mm = model.activeAreaMM
-                    Text(String(format: "Active area %.0f × %.0f mm. Drag it to move, drag a corner to resize, double-click to reset.",
-                                mm.width, mm.height))
-                        .settingsDetailStyle()
-                }
-                .padding(12)
-
-                SettingsDivider()
-                MapToRow(model: model)
-                if model.showsArrangement {
-                    SettingsDivider()
-                    ArrangeDisplaysRow(model: model)
-                }
-
-                SettingsDivider()
-                ToggleSettingRow(title: "Keep proportions", detail: proportionsDetail, isOn: $model.settings.keepProportions)
-                SettingsDivider()
-                ToggleSettingRow(title: "Left-handed", detail: "The tablet turned around.", isOn: $model.settings.leftHanded)
-            }
-        }
-    }
-
-    private var proportionsDetail: String {
-        if model.settings.keepProportions, model.activeAreaMM.height < model.tabletSizeMM.height * 0.5 {
-            return "The screens are much wider than the tablet, so this leaves a narrow strip. Turn it off to use the whole tablet, or map to one display."
-        }
-        return "Circles stay round."
-    }
-}
 
 struct MapToRow: View {
     @Bindable var model: AppModel

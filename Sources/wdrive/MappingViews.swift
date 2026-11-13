@@ -111,26 +111,15 @@ private struct DisplayTile: View {
     }
 }
 
-/// The tablet surface with its active area. The mapped displays are drawn inside the area
-/// so it's clear which part of the tablet lands where.
+/// The tablet surface with its active area: the dot grid, faded except where the mapped
+/// displays are, so it's clear which part of the tablet lands where. The area's edges and
+/// corners resize it, shown only by the pointer. Sizes itself to the tablet's shape, with a margin around it.
 struct TabletSurface: View {
-    enum Style {
-        /// Outlined area over tinted displays, with handles on the corners.
-        case classic
-        /// The terrain, faded except where the displays are. The area's edges and corners resize
-        /// it, shown only by the pointer. Sizes itself to the tablet's shape, with a margin around it.
-        case terrain
-        /// The same with the dot grid instead of the terrain.
-        case dots
-    }
-
     @Bindable var model: AppModel
-    var style = Style.classic
     @State private var dragStart: CGRect?
-    @State private var hovering = false
-    /// Where the pointer is over the terrain style's surface, if it is.
+    /// Where the pointer is over the surface, if it is.
     @State private var pointer: CGPoint?
-    /// A button or the pen's tip is down over the terrain style's surface.
+    /// A button or the pen's tip is down over the surface.
     @State private var pressing = false
 
     private enum Corner: CaseIterable, Identifiable {
@@ -184,74 +173,14 @@ struct TabletSurface: View {
         }
     }
 
-    /// Room around the tablet in the terrain style, as in the groups below it.
-    private static let terrainInset: CGFloat = 12
+    /// Room around the tablet, as in the groups below it.
+    private static let inset: CGFloat = 12
     /// How far from the area's edges the pointer can grab them, inside and out.
     private static let edgeReach: CGFloat = 5
     private static let cornerReach: CGFloat = 7
 
     var body: some View {
-        switch style {
-        case .classic: classicSurface
-        case .terrain, .dots: terrainSurface
-        }
-    }
-
-    private var classicSurface: some View {
-        GeometryReader { geo in
-            let size = geo.size
-            let tablet = CGRect(origin: .zero, size: size)
-            let rect = areaRect(in: tablet)
-            ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color.primary.opacity(0.08))
-                    .onTapGesture(count: 2) { model.resetArea() }
-
-                ForEach(displayRects(in: rect), id: \.display.id) { item in
-                    let r = item.rect
-                    RoundedRectangle(cornerRadius: 3, style: .continuous)
-                        .fill(Color.accentColor.opacity(0.14))
-                        .overlay(Text(item.display.name)
-                            .font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.6).padding(4))
-                        .frame(width: max(r.width, 0), height: max(r.height, 0))
-                        .position(x: r.midX, y: r.midY)
-                        .allowsHitTesting(false)
-                }
-
-                Rectangle()
-                    .fill(Color.accentColor.opacity(dragStart != nil ? 0.10 : hovering ? 0.04 : 0.001))
-                    .overlay(Rectangle().strokeBorder(Color.secondary, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
-                    .frame(width: rect.width, height: rect.height)
-                    .position(x: rect.midX, y: rect.midY)
-                    .gesture(moveGesture(tablet))
-                    .onTapGesture(count: 2) { model.resetArea() }
-
-                if hovering || dragStart != nil {
-                    ForEach(Corner.allCases) { corner in
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(.background)
-                            .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Color.secondary))
-                            .frame(width: 9, height: 9)
-                            .contentShape(Rectangle().inset(by: -6))
-                            .position(corner.point(in: rect))
-                            .gesture(resizeGesture(corner, tablet))
-                    }
-                }
-
-                ClassicPenDot(model: model, size: size)
-            }
-            .coordinateSpace(.named("surface"))
-            .onHover { hovering = $0 }
-            .overlay {
-                if model.tablet == nil {
-                    Text("Connect a Wacom or XP-Pen tablet").foregroundStyle(.secondary)
-                }
-            }
-        }
-    }
-
-    private var terrainSurface: some View {
-        let inset = Self.terrainInset
+        let inset = Self.inset
         return Color.clear
             .aspectRatio(model.tabletSizeMM.width / model.tabletSizeMM.height, contentMode: .fit)
             .padding(inset)
@@ -261,8 +190,8 @@ struct TabletSurface: View {
                     let tablet = CGRect(origin: .zero, size: geo.size).insetBy(dx: inset, dy: inset)
                     let rect = areaRect(in: tablet)
                     ZStack(alignment: .topLeading) {
-                        terrain(tablet: tablet, displays: displayRects(in: rect).map(\.rect), cursor: dotCursor,
-                                hidesPointer: { !Self.isOnHandle($0, of: rect) })
+                        dots(tablet: tablet, displays: displayRects(in: rect).map(\.rect), cursor: dotCursor,
+                             hidesPointer: { !Self.isOnHandle($0, of: rect) })
 
                         // Covering the whole tablet, the area has nowhere to move.
                         if !coversTablet || dragStart != nil {
@@ -325,7 +254,7 @@ struct TabletSurface: View {
     }
 
     /// The dot grid draws the pen as its own nearest dot.
-    private var showsGridCursor: Bool { style == .dots && DotStore.shared.tuning.gridCursor > 0 }
+    private var showsGridCursor: Bool { DotStore.shared.tuning.gridCursor > 0 }
     /// The pen's dot is put under the pointer here (the dot grid finds the pointer itself).
     private var followsPointer: Bool { !showsGridCursor && model.settings.previewFollowsPointer }
 
@@ -337,7 +266,7 @@ struct TabletSurface: View {
 
     /// Slightly deeper than the palette's yellow at night; by day, the palette's.
     fileprivate static let penColor = Color(nsColor: NSColor(name: nil) { appearance in
-        appearance.bestMatch(from: [.aqua, .darkAqua]) == .aqua ? TerrainPalette.accent
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .aqua ? Palette.accent
                                                                 : NSColor(srgbRed: 0xE9 / 255, green: 0xBF / 255, blue: 0, alpha: 1)
     })
 
@@ -371,11 +300,11 @@ struct TabletSurface: View {
         }
     }
 
-    /// The live terrain or dots under the whole surface, faded everywhere but the displays. The
-    /// bump on it follows the pointer to where it lands on the tablet; over the dots themselves,
-    /// it follows the pointer exactly, unless that's turned off.
+    /// The live dots under the whole surface, faded everywhere but the displays. The bump on
+    /// them follows the pointer to where it lands on the tablet; over the dots themselves, it
+    /// follows the pointer exactly, unless that's turned off.
     @ViewBuilder
-    private func terrain(tablet: CGRect, displays: [CGRect], cursor: DotCursor?,
+    private func dots(tablet: CGRect, displays: [CGRect], cursor: DotCursor?,
                          hidesPointer: @escaping (CGPoint) -> Bool) -> some View {
         let model = model
         let pen = { model.driver.live }
@@ -385,17 +314,11 @@ struct TabletSurface: View {
             guard let p = model.tabletPoint(forScreen: CGPoint(x: mouse.x, y: top - mouse.y)) else { return nil }
             return CGPoint(x: tablet.minX + p.x * tablet.width, y: tablet.minY + p.y * tablet.height)
         }
-        Group {
-            if style == .dots {
-                DotSurface(tuning: DotStore.shared.tuning, pen: pen, interactive: false, locate: locate,
-                           followsPointerInside: model.settings.previewFollowsPointer, cursor: cursor, hidesPointer: hidesPointer,
-                           usesPenTilt: model.settings.output == .tablet,
-                           onSpace: { DotsFullScreen.shared.show(model: model) })
-            } else {
-                TerrainSurface(tuning: TerrainStore.shared.tuning.zoomedOut(by: 0.4), pen: pen, interactive: false, locate: locate)
-            }
-        }
-        .allowsHitTesting(false)
+        DotSurface(tuning: DotStore.shared.tuning, pen: pen, interactive: false, locate: locate,
+                   followsPointerInside: model.settings.previewFollowsPointer, cursor: cursor, hidesPointer: hidesPointer,
+                   usesPenTilt: model.settings.output == .tablet,
+                   onSpace: { DotsFullScreen.shared.show(model: model) })
+            .allowsHitTesting(false)
 
         ZStack {
             SettingsLayout.paper
@@ -434,37 +357,6 @@ struct TabletSurface: View {
                 r.origin.x = min(max(start.minX + value.translation.width / tablet.width, 0), 1 - r.width)
                 r.origin.y = min(max(start.minY + value.translation.height / tablet.height, 0), 1 - r.height)
                 model.setArea(r)
-            }
-            .onEnded { _ in dragStart = nil }
-    }
-
-    private func resizeGesture(_ corner: Corner, _ tablet: CGRect) -> some Gesture {
-        DragGesture(minimumDistance: 0, coordinateSpace: .named("surface"))
-            .onChanged { value in
-                let start = dragStart ?? model.effectiveArea
-                dragStart = start
-                if followsPointer { pointer = value.location }
-                // Horizontally the opposite corner stays put; vertically the area stays centred on the tablet.
-                let anchor = corner.opposite.point(in: start)
-                let p = tabletPoint(value.location, in: tablet)
-                let minSide = 0.1
-                // With the anchor at the tablet's edge there's no room past it: grow the other way.
-                var dirX: CGFloat = p.x >= anchor.x ? 1 : -1
-                if (dirX > 0 ? 1 - anchor.x : anchor.x) < minSide { dirX = -dirX }
-                let maxW = dirX > 0 ? 1 - anchor.x : anchor.x
-                let maxH = 1.0
-                var w = max((p.x - anchor.x) * dirX, minSide)
-                var h = max(abs(p.y - 0.5) * 2, minSide)
-                if model.settings.keepProportions {
-                    let k = model.proportionalAspect
-                    if w / h > k { h = w / k } else { w = h * k }
-                    if w > maxW { w = maxW; h = w / k }
-                    if h > maxH { h = maxH; w = h * k }
-                } else {
-                    w = min(w, maxW)
-                    h = min(h, maxH)
-                }
-                model.setArea(CGRect(x: dirX > 0 ? anchor.x : anchor.x - w, y: 0.5 - h / 2, width: w, height: h))
             }
             .onEnded { _ in dragStart = nil }
     }
@@ -566,24 +458,7 @@ private struct LayoutPenDot: View {
     }
 }
 
-/// The pen on the classic tablet surface.
-private struct ClassicPenDot: View {
-    var model: AppModel
-    var size: CGSize
-
-    var body: some View {
-        let live = model.live
-        if live.inRange {
-            Circle()
-                .fill(live.tip || live.eraser ? Color.accentColor : Color.secondary)
-                .frame(width: 9, height: 9)
-                .position(x: live.u * size.width, y: live.v * size.height)
-                .allowsHitTesting(false)
-        }
-    }
-}
-
-/// The pen on the terrain surface: under the pointer when it's over the surface, else where the pen is.
+/// The pen on the tablet surface: under the pointer when it's over the surface, else where the pen is.
 private struct PenMarker: View {
     var model: AppModel
     var tablet: CGRect

@@ -48,8 +48,15 @@ final class DotRenderer {
         self.queue = queue
     }
 
+    static var clearColor: MTLClearColor {
+        let c = Palette.paper
+        return MTLClearColor(red: Double(c.redComponent), green: Double(c.greenComponent), blue: Double(c.blueComponent), alpha: 1)
+    }
+
+    static let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+
     func draw(_ scene: Scene, in view: MTKView) {
-        view.clearColor = TerrainRenderer.clearColor
+        view.clearColor = Self.clearColor
         guard let pass = view.currentRenderPassDescriptor, let drawable = view.currentDrawable,
               let target = pass.colorAttachments[0].texture, let commands = queue.makeCommandBuffer() else { return }
         encode(scene, size: view.bounds.size, scale: Double(target.width) / max(view.bounds.width, 1), target: pass, into: commands)
@@ -69,7 +76,7 @@ final class DotRenderer {
         pass.colorAttachments[0].texture = target
         pass.colorAttachments[0].loadAction = .clear
         pass.colorAttachments[0].storeAction = .store
-        pass.colorAttachments[0].clearColor = TerrainRenderer.clearColor
+        pass.colorAttachments[0].clearColor = Self.clearColor
         encode(scene, size: size, scale: scale, target: pass, into: commands)
         let blit = commands.makeBlitCommandEncoder()
         blit?.synchronize(resource: target)
@@ -80,7 +87,7 @@ final class DotRenderer {
         target.getBytes(&pixels, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
         guard let provider = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
         return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
-                       space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: TerrainCanvas.bitmapInfo,
+                       space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: Self.bitmapInfo,
                        provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }
 
@@ -137,8 +144,8 @@ final class DotRenderer {
             let c = color.usingColorSpace(.sRGB) ?? color
             return SIMD4(Float(c.redComponent), Float(c.greenComponent), Float(c.blueComponent), 1)
         }
-        return Uniforms(ink: components(TerrainPalette.ink), accent: components(TerrainPalette.accent),
-                        paper: components(TerrainPalette.paper),
+        return Uniforms(ink: components(Palette.ink), accent: components(Palette.accent),
+                        paper: components(Palette.paper),
                         viewSize: SIMD2(Float(size.width), Float(size.height)), center: SIMD2(Float(p.cx), Float(p.cy)),
                         turn: SIMD2(Float(p.cosTurn), Float(p.sinTurn)), tilt: SIMD2(Float(p.cosTilt), Float(p.sinTilt)),
                         noiseOffset: SIMD2(Float(f.noiseOffsetX), Float(f.noiseOffsetY)),
@@ -219,7 +226,7 @@ final class DotRenderer {
         float reach2;
     };
 
-    // The terrain's noise, so the ground rolls the same way.
+    // Value noise for the ground, the same as `DotNoise` on the CPU.
     static float hash2(int x, int y) {
         uint h = uint(x) * 374761393u + uint(y) * 668265263u;
         h = (h ^ (h >> 13)) * 1274126177u;
@@ -409,4 +416,22 @@ final class DotRenderer {
         return float4(mix(u.paper.rgb, in.color, inside) * alpha, alpha);
     }
     """
+}
+
+/// The Metal layer for the dots, drawn on demand by its view's display link.
+final class DotMetalView: MTKView {
+    init(device: MTLDevice) {
+        super.init(frame: .zero, device: device)
+        colorPixelFormat = .bgra8Unorm
+        colorspace = CGColorSpace(name: CGColorSpace.sRGB)
+        clearColor = DotRenderer.clearColor
+        framebufferOnly = true
+        isPaused = true
+        enableSetNeedsDisplay = false
+        layer?.isOpaque = true
+    }
+
+    required init(coder: NSCoder) { fatalError() }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
