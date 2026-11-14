@@ -88,9 +88,9 @@ private struct DisplayTile: View {
         GeometryReader { geo in
             ZStack(alignment: .top) {
                 RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(mapped ? AnyShapeStyle(Color.accentColor.opacity(0.22)) : AnyShapeStyle(Color.primary.opacity(0.07)))
+                    .fill(mapped ? AnyShapeStyle(Theme.accent.opacity(0.22)) : AnyShapeStyle(Color.primary.opacity(0.07)))
                 RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .strokeBorder(mapped ? Color.accentColor : Color.primary.opacity(0.18), lineWidth: mapped ? 1.5 : 1)
+                    .strokeBorder(mapped ? Theme.accent : Color.primary.opacity(0.18), lineWidth: mapped ? 1.5 : 1)
                 if isMain {
                     // The menu bar, as in the macOS Displays arrangement.
                     UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4, style: .continuous)
@@ -193,6 +193,9 @@ struct TabletSurface: View {
                         dots(tablet: tablet, displays: displayRects(in: rect).map(\.rect), cursor: dotCursor,
                              hidesPointer: { !Self.isOnHandle($0, of: rect) })
 
+                        DisplayLabels(displays: displayRects(in: rect).map { (label(for: $0.display), $0.rect) })
+                            .allowsHitTesting(false)
+
                         // Covering the whole tablet, the area has nowhere to move.
                         if !coversTablet || dragStart != nil {
                             Color.clear
@@ -278,6 +281,20 @@ struct TabletSurface: View {
         let alongX = p.x >= rect.minX && p.x <= rect.maxX, alongY = p.y >= rect.minY && p.y <= rect.maxY
         return (alongY && (abs(p.x - rect.minX) <= edgeReach || abs(p.x - rect.maxX) <= edgeReach))
             || (alongX && (abs(p.y - rect.minY) <= edgeReach || abs(p.y - rect.maxY) <= edgeReach))
+    }
+
+    /// "01 - STD DSPLY" for "Studio Display (1)": the display's place among all of them, and its
+    /// name in capitals without the vowels after each word's first letter or the "(1)" macOS adds.
+    private func label(for display: DisplayInfo) -> String {
+        let number = (model.displays.firstIndex(of: display) ?? 0) + 1
+        return String(format: "%02d - %@", number, Self.abbreviated(display.name))
+    }
+
+    static func abbreviated(_ name: String) -> String {
+        let bare = name.replacingOccurrences(of: #"\s*\(\d+\)$"#, with: "", options: .regularExpression)
+        return bare.uppercased().split(separator: " ").map { word in
+            String(word.prefix(1)) + word.dropFirst().filter { !"AEIOU".contains($0) }
+        }.joined(separator: " ")
     }
 
     /// The active area inside the tablet's rectangle.
@@ -436,6 +453,32 @@ struct TabletSurface: View {
     }
 }
 
+/// Each display's label in its bottom-right corner, in small monospaced capitals.
+private struct DisplayLabels: View {
+    let displays: [(label: String, rect: CGRect)]
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(displays.indices, id: \.self) { i in
+                let r = displays[i].rect
+                let width = max(r.width - 16, 0)
+                Text(displays[i].label)
+                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                    .tracking(0.6)
+                    .foregroundStyle(Color(nsColor: Palette.adaptiveInk).opacity(0.5))
+                    .lineLimit(1)
+                    .truncationMode(.head)
+                    // On the display's own paper, so the dots don't run through the letters.
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 2)
+                    .background(SettingsLayout.paper, in: RoundedRectangle(cornerRadius: 3, style: .continuous))
+                    .frame(width: width, alignment: .trailing)
+                    .position(x: r.maxX - 6 - width / 2, y: r.maxY - 11)
+            }
+        }
+    }
+}
+
 // MARK: - Live pen dots
 
 // Each reads the pen's position in its own body, so only the dot is redone as the pen moves,
@@ -449,7 +492,7 @@ private struct LayoutPenDot: View {
     var body: some View {
         if let p = model.livePenLayoutPoint {
             Circle()
-                .fill(model.live.tip || model.live.eraser ? Color.accentColor : Color.primary.opacity(0.6))
+                .fill(model.live.tip || model.live.eraser ? Theme.accent : Color.primary.opacity(0.6))
                 .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1.5))
                 .frame(width: 10, height: 10)
                 .position(toView(p))

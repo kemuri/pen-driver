@@ -19,6 +19,7 @@ enum Palette {
     }
     static let adaptivePaper = adaptive(night: nightPaper, day: dayPaper)
     static let adaptiveInk = adaptive(night: nightInk, day: dayInk)
+    static let adaptiveAccent = adaptive(night: nightAccent, day: dayAccent)
 }
 
 extension NSWindow {

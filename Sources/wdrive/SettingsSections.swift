@@ -320,7 +320,7 @@ struct PressureBar: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.primary.opacity(0.08))
                 Capsule()
-                    .fill(pressure >= threshold ? Color.accentColor : Color.secondary.opacity(0.6))
+                    .fill(pressure >= threshold ? Theme.accent : Color.secondary.opacity(0.6))
                     .frame(width: geo.size.width * pressure)
                 Rectangle()
                     .fill(Color.primary.opacity(0.7))
@@ -340,9 +340,9 @@ struct Chip: View {
     var body: some View {
         Text(title)
             .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(active ? Color.white : Color.secondary)
+            .foregroundStyle(active ? SettingsLayout.paper : Color.secondary)
             .frame(maxWidth: .infinity)
             .frame(height: 20)
-            .background(Capsule().fill(active ? Color.accentColor : Color.primary.opacity(0.08)))
+            .background(Capsule().fill(active ? Theme.accent : Color.primary.opacity(0.08)))
     }
 }

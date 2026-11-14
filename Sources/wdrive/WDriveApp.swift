@@ -77,7 +77,10 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         let window = self.window ?? makeWindow()
         self.window = window
         NSApp.setActivationPolicy(.regular)
+        let opening = !window.isVisible
         window.makeKeyAndOrderFront(nil)
+        // Opens with nothing focused: macOS would ring the first control (Tab still moves focus).
+        if opening { window.makeFirstResponder(nil) }
         NSApp.activate()
     }
 
@@ -175,6 +178,7 @@ enum Snapshot {
             NSApp.setActivationPolicy(.regular)
             NSApp.activate(ignoringOtherApps: true)
             window.makeKey()
+            window.makeFirstResponder(nil)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
             let view = window.contentView!.superview!

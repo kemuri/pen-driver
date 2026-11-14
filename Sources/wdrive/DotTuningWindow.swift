@@ -20,7 +20,7 @@ final class DotTuningWindow: NSObject, NSWindowDelegate {
 
     func makeWindow() -> NSWindow {
         let model = model!
-        let host = NSHostingView(rootView: DotTuningView(pen: { model.driver.live }))
+        let host = NSHostingView(rootView: DotTuningView(pen: { model.driver.live }).tint(Theme.accent))
         host.sizingOptions = []
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 340, height: 640),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],

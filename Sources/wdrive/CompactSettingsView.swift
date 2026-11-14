@@ -64,6 +64,7 @@ struct CompactSettingsView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .focusEffectDisabled()
+        .tint(Theme.accent)
         .background(SettingsLayout.paper)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .ignoresSafeArea()

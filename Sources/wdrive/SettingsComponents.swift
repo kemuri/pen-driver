@@ -20,6 +20,8 @@ enum Theme {
         appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .white.withAlphaComponent(0.045) : .black.withAlphaComponent(0.03)
     })
     static let separator = Color(nsColor: .separatorColor)
+    /// The palette's yellow, for controls and live marks in place of the system accent.
+    static let accent = Color(nsColor: Palette.adaptiveAccent)
 }
 
 extension Text {
@@ -140,6 +142,8 @@ struct PickerSettingRow<Value: Hashable, Options: View>: View {
             Picker(title, selection: $selection) { options }
                 .labelsHidden()
                 .pickerStyle(.menu)
+                // Without a bezel: a tinted one draws its text white, unreadable on a light background.
+                .buttonStyle(.borderless)
                 .controlSize(.small)
                 .fixedSize()
         }
