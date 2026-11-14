@@ -5,13 +5,21 @@ import SwiftUI
 struct CompactSettingsView: View {
     @Bindable var model: AppModel
 
+    /// Scrolled away from the top: the fade under the status shows.
+    @State private var scrolled = false
+
     var body: some View {
         VStack(spacing: 0) {
             // Under the title bar, which moves the window and holds the wordmark.
             Color.clear.frame(height: 44)
+            // Stays put while the rest scrolls.
+            TabletStatus(model: model)
+                .frame(maxWidth: SettingsLayout.maxContentWidth)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
-                    TabletStatus(model: model)
                     Notices(model: model)
                     TabletSurface(model: model)
                     CompactMappingGroup(model: model)
@@ -22,9 +30,21 @@ struct CompactSettingsView: View {
                 .frame(maxWidth: SettingsLayout.maxContentWidth)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 16)
-                .padding(.top, 12)
+                .padding(.top, 8)
                 .padding(.bottom, 20)
                 .background(OverlayScroller())
+            }
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 1 } action: { _, now in scrolled = now }
+            // Scrolled, the groups fade out before they reach the status above them.
+            .overlay(alignment: .top) {
+                LinearGradient(stops: [.init(color: SettingsLayout.paper, location: 0),
+                                       .init(color: SettingsLayout.paper.opacity(0.85), location: 0.3),
+                                       .init(color: SettingsLayout.paper.opacity(0), location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: 36)
+                    .opacity(scrolled ? 1 : 0)
+                    .animation(.easeOut(duration: 0.15), value: scrolled)
+                    .allowsHitTesting(false)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
