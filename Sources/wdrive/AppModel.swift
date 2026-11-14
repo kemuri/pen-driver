@@ -29,9 +29,6 @@ struct Settings: Equatable {
     var enabled = true
     var showMenuBarIcon = true
     var output = PenOutput.mouse
-    /// Over the tablet preview, the pen's dot is right under the pointer. Off, it stays where
-    /// the pointer lands on the tablet, as everywhere else.
-    var previewFollowsPointer = true
 }
 
 /// What apps see of the pen.
@@ -47,7 +44,7 @@ enum PenOutput: String, Codable, CaseIterable, Identifiable {
 extension Settings: Codable {
     enum CodingKeys: String, CodingKey {
         case upper, lower, eraser, tipThreshold, tapStability, display, keepProportions, leftHanded
-        case area, proportionalArea, customArea, layout, enabled, showMenuBarIcon, output, previewFollowsPointer
+        case area, proportionalArea, customArea, layout, enabled, showMenuBarIcon, output
     }
 
     /// Missing or unreadable keys fall back to defaults, so new settings never wipe old ones.
@@ -73,7 +70,6 @@ extension Settings: Codable {
         enabled = value(.enabled, d.enabled)
         showMenuBarIcon = value(.showMenuBarIcon, d.showMenuBarIcon)
         output = value(.output, d.output)
-        previewFollowsPointer = value(.previewFollowsPointer, d.previewFollowsPointer)
     }
 }
 

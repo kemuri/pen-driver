@@ -83,24 +83,24 @@ private struct NoticeRow: View {
 
 // MARK: - General
 
+/// How wdrive starts and where it shows, and (in development builds) the dots' tuning.
 struct GeneralGroup: View {
     @Bindable var model: AppModel
 
     var body: some View {
         SettingsSection {
             SettingsGroup {
-                ToggleSettingRow(title: "Pen enabled", detail: "When off, wdrive lets go of the tablet completely.",
-                                 isOn: $model.settings.enabled)
-                SettingsDivider()
                 ToggleSettingRow(title: "Open at login",
                                  isOn: Binding(get: { model.openAtLogin }, set: { model.setOpenAtLogin($0) }))
                 SettingsDivider()
                 ToggleSettingRow(title: "Show in menu bar", detail: "Open wdrive again to show this window.",
                                  isOn: $model.settings.showMenuBarIcon)
+                #if !WDRIVE_RELEASE
                 SettingsDivider()
-                SettingRow(title: "Quit wdrive") {
-                    Button("Quit") { NSApp.terminate(nil) }.controlSize(.small)
+                SettingRow(title: "Tune the dots") {
+                    Button("Open") { DotTuningWindow.shared.show() }.controlSize(.small)
                 }
+                #endif
             }
         }
     }
@@ -245,68 +245,25 @@ struct PenSection: View {
     }
 }
 
-// MARK: - About
-
-struct AboutHeader: View {
+/// "Version 1.0", and the build when it differs, under everything else.
+struct VersionFooter: View {
     var body: some View {
-        HStack(spacing: 12) {
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable()
-                .frame(width: 56, height: 56)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("wdrive").font(.system(size: 15, weight: .semibold))
-                Text("Version \(Bundle.main.shortVersion)")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                Text("A low-latency driver for Wacom and XP-Pen tablets.")
-                    .settingsDetailStyle()
-                    .padding(.top, 2)
-            }
-        }
-        .padding(.horizontal, 8)
-        .padding(.top, 4)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-struct TabletSection: View {
-    let model: AppModel
-
-    var body: some View {
-        SettingsSection("Tablet") {
-            SettingsGroup {
-                if let tablet = model.tablet {
-                    InfoSettingRow(title: "Model", value: tablet.name)
-                    SettingsDivider()
-                    InfoSettingRow(title: "Surface", value: String(format: "%.0f × %.0f mm", tablet.widthMM, tablet.heightMM))
-                    if let levels = tablet.pressureLevels {
-                        SettingsDivider()
-                        InfoSettingRow(title: "Pressure levels", value: "\(levels)")
-                    }
-                    SettingsDivider()
-                    InfoSettingRow(title: "Access", value: access(tablet.status))
-                } else {
-                    Text("Connect a Wacom or XP-Pen tablet. It’s picked up automatically.")
-                        .settingsDetailStyle()
-                        .padding(12)
-                }
-            }
-        }
+        Text(Self.text)
+            .font(.system(size: 11))
+            .foregroundStyle(.tertiary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 8)
+            .padding(.top, 8)
     }
 
-    private func access(_ status: TabletInfo.Status) -> String {
-        switch status {
-        case .active(exclusive: true): "Exclusive"
-        case .active(exclusive: false): "Shared"
-        case .disabled: "Paused"
-        case .needsPermission: "Waiting for permission"
-        case let .failed(code): String(format: "Failed (0x%08x)", code)
-        }
+    private static var text: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? ""
+        let build = info?["CFBundleVersion"] as? String ?? ""
+        var text = "Version \(version.isEmpty ? "–" : version)"
+        if !build.isEmpty, build != version { text += " (\(build))" }
+        return text
     }
-}
-
-private extension Bundle {
-    var shortVersion: String { object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "" }
 }
 
 // MARK: - Live pen

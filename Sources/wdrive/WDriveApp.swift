@@ -62,7 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// The settings window: one page with the dot grid on the tablet, the rest behind the gear.
+/// The settings window: one page, with the dot grid on the tablet.
 /// wdrive is a menu bar app; while one of its windows is open it also shows in the Dock and
 /// app switcher, like System Settings.
 @MainActor
@@ -86,16 +86,15 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
     static let defaultSize = NSSize(width: SettingsLayout.width, height: SettingsLayout.height)
 
-    func makeWindow(page: CompactPage = .mapping) -> NSWindow {
-        let navigation = CompactNavigation(page: page)
-        let host = NSHostingView(rootView: CompactSettingsView(model: model, navigation: navigation))
+    func makeWindow() -> NSWindow {
+        let host = NSHostingView(rootView: CompactSettingsView(model: model))
         host.sizingOptions = []
         let size = Self.defaultSize
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
         AppWindows.applyChrome(window)
-        CompactTitlebar.install(in: window, navigation: navigation)
+        CompactTitlebar.install(in: window)
         window.title = "wdrive"
         window.contentView = host
         window.isReleasedWhenClosed = false
@@ -140,7 +139,7 @@ enum AppWindows {
     }
 }
 
-/// `--snapshot <file.png> [--page mapping|settings | --dots-panel | --tuning] [--width <points>]
+/// `--snapshot <file.png> [--dots-panel | --tuning] [--width <points>]
 /// [--height <points>] [--dark]`: renders the settings window, the full-screen dots' panel or (in
 /// development builds) the dot tuning window with sample data and quits.
 enum Snapshot {
@@ -154,7 +153,7 @@ enum Snapshot {
 
     @MainActor static func write(to path: String) {
         let args = CommandLine.arguments
-        var window = SettingsWindow.shared.makeWindow(page: argument("--page").flatMap(CompactPage.init) ?? .mapping)
+        var window = SettingsWindow.shared.makeWindow()
         var size = SettingsWindow.defaultSize
         if args.contains("--dots-panel") {
             window = DotsFullScreen.shared.makePanel()

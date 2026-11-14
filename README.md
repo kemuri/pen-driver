@@ -76,7 +76,7 @@ HID digitizer descriptor but hasn't been tested on hardware yet; reports welcome
 ## Diagnostics
 
     "build/wdrive.app/Contents/MacOS/wdrive" --list-tablets
-    "build/wdrive.app/Contents/MacOS/wdrive" --snapshot out.png [--page mapping|settings] [--dark]
+    "build/wdrive.app/Contents/MacOS/wdrive" --snapshot out.png [--dark]
     "build/wdrive.app/Contents/MacOS/wdrive" --snapshot out.png --dots-panel [--dark]
     "build/wdrive.app/Contents/MacOS/wdrive" --snapshot out.png --tuning [--dark]   # development builds only
 

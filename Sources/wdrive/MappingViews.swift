@@ -259,7 +259,7 @@ struct TabletSurface: View {
     /// The dot grid draws the pen as its own nearest dot.
     private var showsGridCursor: Bool { DotStore.shared.tuning.gridCursor > 0 }
     /// The pen's dot is put under the pointer here (the dot grid finds the pointer itself).
-    private var followsPointer: Bool { !showsGridCursor && model.settings.previewFollowsPointer }
+    private var followsPointer: Bool { !showsGridCursor }
 
     /// The dot grid's pen. Only whether it's near and touching: the grid reads where it is itself,
     /// so the surface isn't redone at every move.
@@ -319,7 +319,7 @@ struct TabletSurface: View {
 
     /// The live dots under the whole surface, faded everywhere but the displays. The bump on
     /// them follows the pointer to where it lands on the tablet; over the dots themselves, it
-    /// follows the pointer exactly, unless that's turned off.
+    /// follows the pointer exactly.
     @ViewBuilder
     private func dots(tablet: CGRect, displays: [CGRect], cursor: DotCursor?,
                          hidesPointer: @escaping (CGPoint) -> Bool) -> some View {
@@ -332,7 +332,7 @@ struct TabletSurface: View {
             return CGPoint(x: tablet.minX + p.x * tablet.width, y: tablet.minY + p.y * tablet.height)
         }
         DotSurface(tuning: DotStore.shared.tuning, pen: pen, interactive: false, locate: locate,
-                   followsPointerInside: model.settings.previewFollowsPointer, cursor: cursor, hidesPointer: hidesPointer,
+                   followsPointerInside: true, cursor: cursor, hidesPointer: hidesPointer,
                    usesPenTilt: model.settings.output == .tablet,
                    onSpace: { DotsFullScreen.shared.show(model: model) })
             .allowsHitTesting(false)

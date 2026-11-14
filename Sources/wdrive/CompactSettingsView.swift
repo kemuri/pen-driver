@@ -1,56 +1,23 @@
 import AppKit
 import SwiftUI
 
-enum CompactPage: String {
-    /// The tablet, its mapping and the pen.
-    case mapping
-    /// Behind the gear: about, general and the pen buttons.
-    case settings
-}
-
-/// Which page the compact window shows. The gear in the title bar and the page below share it.
-@Observable final class CompactNavigation {
-    var page: CompactPage
-    init(page: CompactPage = .mapping) { self.page = page }
-}
-
-/// The settings window: everything about the tablet on one page, the rest behind the gear in
-/// the title bar. The tablet shows the dot grid.
+/// The settings window: everything on one page, the tablet first, with the dot grid on it.
 struct CompactSettingsView: View {
     @Bindable var model: AppModel
-    let navigation: CompactNavigation
 
     var body: some View {
         VStack(spacing: 0) {
-            // Under the title bar, which moves the window and holds the gear.
+            // Under the title bar, which moves the window and holds the wordmark.
             Color.clear.frame(height: 44)
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
-                    switch navigation.page {
-                    case .mapping:
-                        TabletStatus(model: model)
-                        Notices(model: model)
-                        TabletSurface(model: model)
-                        CompactMappingGroup(model: model)
-                        PenSection(model: model)
-                    case .settings:
-                        AboutHeader()
-                        GeneralGroup(model: model)
-                        TabletSection(model: model)
-                        SettingsSection {
-                            SettingsGroup {
-                                ToggleSettingRow(title: "Preview follows the pointer",
-                                                 detail: "Off, the yellow dot stays where the pointer lands on the tablet, even over the preview.",
-                                                 isOn: $model.settings.previewFollowsPointer)
-                                #if !WDRIVE_RELEASE
-                                SettingsDivider()
-                                SettingRow(title: "Tune the dots") {
-                                    Button("Open") { DotTuningWindow.shared.show() }.controlSize(.small)
-                                }
-                                #endif
-                            }
-                        }
-                    }
+                    TabletStatus(model: model)
+                    Notices(model: model)
+                    TabletSurface(model: model)
+                    CompactMappingGroup(model: model)
+                    PenSection(model: model)
+                    GeneralGroup(model: model)
+                    VersionFooter()
                 }
                 .frame(maxWidth: SettingsLayout.maxContentWidth)
                 .frame(maxWidth: .infinity)
@@ -59,8 +26,6 @@ struct CompactSettingsView: View {
                 .padding(.bottom, 20)
                 .background(OverlayScroller())
             }
-            // Each page starts at the top.
-            .id(navigation.page)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .focusEffectDisabled()
@@ -71,32 +36,20 @@ struct CompactSettingsView: View {
     }
 }
 
-/// The gear and the wordmark, at the right end of the title bar; the window draws its buttons
-/// at the left. They sit in the title bar itself: the toolbar that puts the window buttons in
-/// their usual place takes every click over the content under it.
+/// The wordmark, at the right end of the title bar; the window draws its buttons at the left.
 struct CompactTitlebar: View {
-    let navigation: CompactNavigation
-
     var body: some View {
-        let showsSettings = navigation.page == .settings
-        HStack(spacing: 8) {
-            TitlebarButton(symbol: showsSettings ? "gearshape.fill" : "gearshape", active: showsSettings,
-                           help: showsSettings ? "Back to the tablet" : "Settings") {
-                navigation.page = showsSettings ? .mapping : .settings
-            }
-            .frame(width: 16, height: 16)
-            Wordmark()
-        }
-        .frame(height: 21)
-        // As far in from the edge as the window buttons are.
-        .padding(.trailing, 19)
-        // Level with them: the title bar sets this lower.
-        .padding(.bottom, 14)
+        Wordmark()
+            .frame(height: 21)
+            // As far in from the edge as the window buttons are.
+            .padding(.trailing, 19)
+            // Level with them: the title bar sets this lower.
+            .padding(.bottom, 14)
     }
 
     /// Adds it to a window's title bar, level with the window buttons.
-    @MainActor static func install(in window: NSWindow, navigation: CompactNavigation) {
-        let host = NSHostingView(rootView: CompactTitlebar(navigation: navigation))
+    @MainActor static func install(in window: NSWindow) {
+        let host = NSHostingView(rootView: CompactTitlebar())
         host.frame.size = host.fittingSize
         let accessory = NSTitlebarAccessoryViewController()
         accessory.view = host
@@ -172,6 +125,7 @@ private struct CompactMappingGroup: View {
     var body: some View {
         SettingsGroup {
             MapToRow(model: model)
+            SettingsDivider()
             SettingRow(title: "Proportions") {
                 Picker("Proportions", selection: Binding(get: { model.areaMode }, set: { model.areaMode = $0 })) {
                     ForEach(AreaMode.allCases) { Text($0.title).tag($0) }
