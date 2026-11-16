@@ -13,9 +13,7 @@ final class DotTuningWindow: NSObject, NSWindowDelegate {
     func show() {
         let window = self.window ?? makeWindow()
         self.window = window
-        NSApp.setActivationPolicy(.regular)
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate()
+        AppWindows.bringForward(window)
     }
 
     func makeWindow() -> NSWindow {

@@ -76,12 +76,10 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     func show() {
         let window = self.window ?? makeWindow()
         self.window = window
-        NSApp.setActivationPolicy(.regular)
         let opening = !window.isVisible
-        window.makeKeyAndOrderFront(nil)
+        AppWindows.bringForward(window)
         // Opens with nothing focused: macOS would ring the first control (Tab still moves focus).
         if opening { window.makeFirstResponder(nil) }
-        NSApp.activate()
     }
 
     static let defaultSize = NSSize(width: SettingsLayout.width, height: SettingsLayout.height)
@@ -117,6 +115,36 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 }
 
 enum AppWindows {
+    /// Shows a window in front of every other app's, wholly on its screen. Asked from the menu
+    /// bar, `activate()` alone is only a request the frontmost app can turn down, which leaves
+    /// the window behind that app's.
+    @MainActor static func bringForward(_ window: NSWindow) {
+        NSApp.setActivationPolicy(.regular)
+        fitOnScreen(window)
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        window.orderFrontRegardless()
+        // The menu that asked is still closing, and the new activation policy takes a turn of the
+        // run loop to apply: activate again once both have.
+        DispatchQueue.main.async {
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    /// Moves a window onto its screen's visible area, smaller if it has to be: a frame saved on a
+    /// bigger or since-unplugged display would leave it partly off.
+    @MainActor private static func fitOnScreen(_ window: NSWindow) {
+        guard let visible = (window.screen ?? NSScreen.main)?.visibleFrame else { return }
+        var f = window.frame
+        let min = window.frameRect(forContentRect: NSRect(origin: .zero, size: window.contentMinSize)).size
+        f.size.width = Swift.min(f.width, Swift.max(visible.width, min.width))
+        f.size.height = Swift.min(f.height, Swift.max(visible.height, min.height))
+        f.origin.x = Swift.min(Swift.max(f.minX, visible.minX), visible.maxX - f.width)
+        f.origin.y = Swift.min(Swift.max(f.minY, visible.minY), visible.maxY - f.height)
+        if f != window.frame { window.setFrame(f, display: false) }
+    }
+
     /// The content runs under a transparent title bar; the view draws the window's material and
     /// rounded corners itself. An empty toolbar puts the window buttons where macOS puts them in
     /// windows with a toolbar, clear of those corners.
