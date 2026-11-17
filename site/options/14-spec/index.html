@@ -1,0 +1,990 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wdrive: the spec sheet</title>
+<meta name="description" content="wdrive is a free, open source driver for pen tablets on the Mac. All the features, none of the bloat. macOS 15 or later.">
+<meta name="theme-color" content="#0F0C07">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230F0C07'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23FFCD28'/%3E%3C/svg%3E">
+<script>
+(function () {
+  var t = 'dark';
+  try { if (localStorage.getItem('wdrive-theme') === 'light') t = 'light'; } catch (e) {}
+  document.documentElement.setAttribute('data-theme', t);
+})();
+</script>
+<style>
+  /* A spec sheet. One small size of type, hairlines, and the tablet beside it, live. The page's own menu bar is wdrive's. */
+  :root {
+    --bg: #0F0C07;
+    --ink: #E2DED8;
+    --ink-2: #8D8982;
+    --ink-3: #5E5A53;
+    --line: rgb(226 222 216 / .1);
+    --soft: #1D1A15;
+    --soft-2: #27231D;
+    --menu: rgb(36 32 27 / .82);
+    --menu-edge: rgb(226 222 216 / .12);
+    --yellow: #FFCD28;
+    --on-yellow: #0F0C07;
+    --sans: system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+    --ease: cubic-bezier(.2, .7, .2, 1);
+    --pad: clamp(20px, 4vw, 56px);
+    color-scheme: dark;
+  }
+  :root[data-theme="light"] {
+    --bg: #F5F2EC;
+    --ink: #221E18;
+    --ink-2: #77736C;
+    --ink-3: #A6A29A;
+    --line: rgb(34 30 24 / .1);
+    --soft: #E7E3DC;
+    --soft-2: #DCD8D0;
+    --menu: rgb(250 248 244 / .86);
+    --menu-edge: rgb(34 30 24 / .12);
+    --yellow: #E39A00;
+    --on-yellow: #221E18;
+    color-scheme: light;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bg); scroll-padding-top: 48px; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink-2);
+    font: 400 14px/1.6 var(--sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: clip;
+  }
+  p, h1, h2, h3, ul, ol, dl, dd { margin: 0; }
+  ul, ol { padding: 0; list-style: none; }
+  a { color: var(--ink); text-decoration: none; }
+  a:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: var(--ink-3); }
+  a, button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  button { font: inherit; color: inherit; }
+  b { font-weight: 500; color: var(--ink); }
+  ::selection { background: var(--ink); color: var(--bg); }
+  :focus-visible { outline: 1.5px solid var(--ink); outline-offset: 2px; border-radius: 5px; }
+
+  /* the menu bar -------------------------------------------------------- */
+  .menubar {
+    position: sticky; top: 0; z-index: 20;
+    display: flex; align-items: center; justify-content: space-between;
+    height: 30px; padding: 0 calc(var(--pad) - 8px);
+    background: color-mix(in srgb, var(--bg) 78%, transparent);
+    -webkit-backdrop-filter: blur(20px) saturate(150%);
+    backdrop-filter: blur(20px) saturate(150%);
+    border-bottom: 1px solid var(--line);
+    font-size: 13px; font-weight: 500; color: var(--ink);
+    -webkit-user-select: none; user-select: none;
+  }
+  .menus, .status { display: flex; align-items: center; }
+  .menus a, .status > button, .status > span {
+    display: flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 5px;
+  }
+  .menus a:hover, .status > button:hover { text-decoration: none; background: var(--soft); }
+  .menus .app { font-weight: 700; }
+  .menus a:not(.app) { font-weight: 400; }
+  .status > button { border: 0; background: transparent; gap: 6px; }
+  .status > button[aria-expanded="true"] { background: var(--soft-2); }
+  .status svg { width: 15px; height: 15px; }
+  .status .clock { font-weight: 400; font-variant-numeric: tabular-nums; }
+  .status .wd { position: relative; }
+  .status .wd i { position: absolute; right: 4px; top: 4px; width: 5px; height: 5px; border-radius: 50%; background: var(--yellow); transition: opacity .2s; }
+  :root[data-pen="off"] .status .wd i { opacity: 0; }
+  :root[data-pen="off"] .status .wd svg { opacity: .45; }
+
+  .menu {
+    position: absolute; top: 28px; z-index: 30;
+    min-width: 236px; padding: 5px;
+    border-radius: 11px;
+    background: var(--menu);
+    -webkit-backdrop-filter: blur(30px) saturate(160%);
+    backdrop-filter: blur(30px) saturate(160%);
+    box-shadow: 0 0 0 .5px var(--menu-edge), 0 14px 40px -10px rgb(0 0 0 / .5);
+    font-size: 13px; font-weight: 400; color: var(--ink);
+    opacity: 0; transform: translateY(-4px); pointer-events: none;
+    transition: opacity .12s, transform .12s var(--ease);
+  }
+  .menu.open { opacity: 1; transform: none; pointer-events: auto; }
+  .menu .item {
+    display: flex; align-items: center; justify-content: space-between; gap: 18px;
+    width: 100%; height: 26px; padding: 0 9px; border: 0; border-radius: 6px;
+    background: transparent; text-align: left;
+  }
+  .menu .item:hover, .menu .item:focus-visible { background: var(--yellow); color: var(--on-yellow); outline: none; }
+  .menu .item:hover kbd, .menu .item:focus-visible kbd { color: inherit; }
+  .menu kbd { font: inherit; color: var(--ink-2); }
+  .menu hr { height: 1px; margin: 5px 9px; border: 0; background: var(--line); }
+  .menu .head { padding: 3px 9px 4px; font-size: 12px; color: var(--ink-2); }
+  .sw { position: relative; width: 30px; height: 17px; border-radius: 999px; background: var(--soft-2); transition: background .2s; }
+  .sw::after { content: ""; position: absolute; left: 2px; top: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .3); transition: transform .2s var(--ease); }
+  .sw[data-on] { background: var(--yellow); }
+  .sw[data-on]::after { transform: translateX(13px); }
+  .menu .item:hover .sw[data-on] { background: var(--on-yellow); }
+  .menu .item:hover .sw[data-on]::after { background: var(--yellow); }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 24px; z-index: 40;
+    display: flex; align-items: center; gap: 14px;
+    padding: 8px 8px 8px 16px; border-radius: 12px;
+    background: var(--menu);
+    -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px);
+    box-shadow: 0 0 0 .5px var(--menu-edge), 0 14px 40px -10px rgb(0 0 0 / .5);
+    font-size: 13px; color: var(--ink); white-space: nowrap;
+    transform: translate(-50%, 140%); opacity: 0;
+    transition: transform .4s var(--ease), opacity .3s;
+  }
+  .toast.on { transform: translate(-50%, 0); opacity: 1; }
+  .toast button { height: 28px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--ink); color: var(--bg); font-size: 13px; font-weight: 500; }
+
+  /* the sheet ------------------------------------------------------------- */
+  .sheet {
+    display: grid;
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+    gap: clamp(36px, 6vw, 110px);
+    max-width: 1360px; margin: 0 auto;
+    padding: clamp(48px, 9vh, 110px) var(--pad) 0;
+  }
+  .left { align-self: start; position: sticky; top: calc(30px + clamp(28px, 5vh, 56px)); }
+  @media (max-height: 760px) { .left { position: static; } }
+  .name { display: flex; align-items: center; gap: 10px; margin-bottom: 26px; color: var(--ink); font-weight: 600; }
+  .name img { width: 28px; height: 28px; border-radius: 7px; }
+  .claim {
+    font-size: clamp(24px, 2.25vw, 32px);
+    line-height: 1.18; font-weight: 600; letter-spacing: -.025em;
+    color: var(--ink);
+  }
+  .claim span { color: var(--ink-3); }
+  .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 26px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    height: 36px; padding: 0 16px; border-radius: 999px;
+    background: var(--ink); color: var(--bg); font-weight: 500; white-space: nowrap;
+    transition: transform .2s var(--ease);
+  }
+  .btn:hover { text-decoration: none; transform: translateY(-1px); }
+  .btn svg { width: 15px; height: 15px; }
+  .acts .fine { font-size: 13px; }
+
+  .tab { margin-top: clamp(32px, 5vh, 52px); }
+  .tablet {
+    position: relative;
+    aspect-ratio: 224 / 148;
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: inset 0 0 0 1px var(--line);
+    touch-action: none; -webkit-touch-callout: none;
+    -webkit-user-select: none; user-select: none;
+  }
+  .tablet canvas { display: block; width: 100%; height: 100%; }
+  @media (hover: hover) and (pointer: fine) { .tablet:not(.off) { cursor: none; } }
+  .area { position: absolute; display: flex; gap: 2.5%; pointer-events: none; transition: all .45s var(--ease); }
+  .area span { position: relative; flex: 1 1 0; min-width: 0; border-radius: 5px; box-shadow: inset 0 0 0 1px var(--line); transition: flex-grow .45s var(--ease), opacity .3s, margin .45s var(--ease); }
+  .area span:first-child { flex-grow: 1.6; }
+  .area span:last-child { flex-grow: 1.96; }
+  .area[data-map="main"] span:last-child { flex-grow: 0; opacity: 0; margin-left: -2.5%; }
+  .area b { position: absolute; left: 7px; top: 6px; font: 600 8.5px/1 var(--mono); letter-spacing: .04em; color: var(--ink-3); white-space: nowrap; }
+  .off-note {
+    position: absolute; inset: 0; display: grid; place-items: center;
+    font-size: 13px; color: var(--ink-2); opacity: 0; transition: opacity .3s; pointer-events: none;
+  }
+  .off-note span { padding: 6px 12px; border-radius: 999px; background: var(--bg); box-shadow: 0 0 0 1px var(--line); }
+  .tablet canvas { transition: opacity .3s; }
+  .tablet.off canvas { opacity: .4; }
+  .tablet.off .off-note { opacity: 1; }
+  .cap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin-top: 10px; font: 12px/1.4 var(--mono); color: var(--ink-3); white-space: nowrap; }
+  .cap b { font-weight: 400; color: var(--ink-2); }
+  .hint { margin-top: 4px; font-size: 13px; color: var(--ink-3); }
+  .hint .touch { display: none; }
+  @media (hover: none), (pointer: coarse) { .hint .touch { display: inline; } .hint .ptr { display: none; } }
+
+  .right { padding-bottom: 40px; }
+  .sec + .sec { margin-top: 44px; }
+  .sec h2 {
+    padding-bottom: 10px; border-bottom: 1px solid var(--line);
+    font-size: 12px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3);
+  }
+  .rows > div {
+    display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 16px;
+    padding: 11px 0; border-bottom: 1px solid var(--line);
+  }
+  .rows dt { color: var(--ink); font-weight: 500; }
+  .rows dd a { border-bottom: 1px solid var(--line); }
+  .rows dd a:hover { text-decoration: none; border-color: var(--ink-2); }
+  .opt {
+    display: inline; padding: 1px 7px; margin: 0 1px; border: 0; border-radius: 6px;
+    background: var(--soft); color: var(--ink); font-size: 13px; font-weight: 500;
+    transition: background .15s, color .15s;
+  }
+  .opt:hover { background: var(--soft-2); }
+  .opt[aria-pressed="true"] { background: var(--yellow); color: var(--on-yellow); }
+  .gone { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+  .gone s { color: var(--ink-3); text-decoration-thickness: 1px; }
+  kbd { font: inherit; font-weight: 500; color: var(--ink); }
+
+  footer {
+    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 24px;
+    max-width: 1360px; margin: clamp(80px, 12vh, 140px) auto 0;
+    padding: 18px var(--pad) 26px;
+    border-top: 1px solid var(--line);
+    font-size: 13px; color: var(--ink-3);
+  }
+  footer nav { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+  footer a { color: var(--ink-2); }
+
+  .flash { animation: flash 1.4s var(--ease); }
+  @keyframes flash { 0%, 30% { background: color-mix(in srgb, var(--yellow) 14%, transparent); } }
+
+  @media (max-width: 900px) {
+    .sheet { grid-template-columns: 1fr; }
+    .left { position: static; }
+    .menus a.more { display: none; }
+  }
+  @media (max-width: 520px) {
+    .rows > div { grid-template-columns: 1fr; gap: 2px; }
+    .menus a:not(.app) { display: none; }
+    .status .clock { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .menu, .toast, .area, .area span, .sw::after, .btn { transition: none; }
+    .flash { animation: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="menubar">
+  <nav class="menus" aria-label="Page">
+    <a class="app" href="#top">wdrive</a>
+    <a class="more" href="#mapping">Mapping</a>
+    <a class="more" href="#feel">Feel</a>
+    <a href="#app">The app</a>
+    <a href="https://github.com/kemuri/pen-driver">Source</a>
+  </nav>
+  <div class="status">
+    <button class="wd" id="wdbtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="wdmenu" aria-label="wdrive menu">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 11.5c1.6-3.2 3.2-.5 4.3-2.4 1-1.7-.4-2.8-1.6-1.6-1.3 1.3-.4 4.6 2.3 4.2"/><path d="m9.5 9.6 4-4.6m-1.2-1.1 1.3 1.1"/></svg><i aria-hidden="true"></i>
+    </button>
+    <button id="theme" type="button" aria-label="Switch to day appearance">
+      <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7.25" stroke="currentColor" stroke-width="1.6"/><path d="M10 2.75a7.25 7.25 0 0 1 0 14.5z" fill="currentColor"/></svg>
+    </button>
+    <span class="clock" id="clock">Tue 10:41</span>
+  </div>
+  <div class="menu" id="wdmenu" role="menu" aria-label="wdrive">
+    <p class="head">Intuos Pro M · connected</p>
+    <button class="item" type="button" role="menuitemcheckbox" aria-checked="true" id="penitem">Pen enabled <span class="sw" data-on></span></button>
+    <hr>
+    <button class="item" type="button" role="menuitem" id="settingsitem">Settings… <kbd>⌘,</kbd></button>
+    <button class="item" type="button" role="menuitem" id="quititem">Quit wdrive <kbd>⌘Q</kbd></button>
+  </div>
+</header>
+
+<main class="sheet" id="top">
+  <div class="left">
+    <p class="name"><img src="../../assets/icon.png" width="28" height="28" alt="">wdrive</p>
+    <h1 class="claim">A native driver for your pen tablet. <span>All the features, none of the bloat. Free and open source.</span></h1>
+    <div class="acts">
+      <a class="btn" href="https://github.com/kemuri/pen-driver/releases/latest">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10M6 9.5l4 4 4-4M4 17h12"/></svg>
+        Download for Mac
+      </a>
+      <span class="fine">macOS 15 or later · <a href="https://github.com/kemuri/pen-driver">Source on GitHub</a></span>
+    </div>
+    <div class="tab">
+      <div class="tablet" id="tablet" role="img" aria-label="The tablet, as wdrive's preview draws it. Press and draw on it.">
+        <canvas></canvas>
+        <div class="area" id="area" data-map="all"><span><b>01 - BUILT-IN</b></span><span><b>02 - STUDIO</b></span></div>
+        <p class="off-note"><span>Pen off. wdrive has let go of the tablet.</span></p>
+      </div>
+      <p class="cap"><span>Intuos Pro M · 224 × 148 mm</span><span>x <b id="rx">112.0</b> y <b id="ry">74.0</b> p <b id="rp">0.00</b></span></p>
+      <p class="hint"><span class="ptr">Press and hold on the tablet. Anywhere else, this page is your screen.</span><span class="touch">Touch and hold the tablet, then draw.</span></p>
+    </div>
+  </div>
+
+  <div class="right">
+    <section class="sec" id="mapping">
+      <h2>Mapping</h2>
+      <dl class="rows">
+        <div><dt>Map to</dt><dd><button class="opt" type="button" data-map="main" aria-pressed="false">Main display</button>, any one display, or <button class="opt" type="button" data-map="all" aria-pressed="true">all displays</button>.</dd></div>
+        <div><dt>Proportions</dt><dd><button class="opt" type="button" data-prop="displays" aria-pressed="true">Displays</button> keeps circles round. <button class="opt" type="button" data-prop="fill" aria-pressed="false">Fill</button> uses the whole tablet. <button class="opt" type="button" data-prop="custom" aria-pressed="false">Custom</button> is an area you drag out.</dd></div>
+        <div><dt>Arrange</dt><dd>Line the displays up for the tablet. The macOS arrangement stays as it is.</dd></div>
+        <div><dt>Preview</dt><dd>The tablet as a live dot grid, like the one on this page. <kbd>Space</kbd> opens it full screen on every display. It only runs while the window is in front.</dd></div>
+      </dl>
+    </section>
+
+    <section class="sec" id="feel">
+      <h2>Feel</h2>
+      <dl class="rows">
+        <div><dt>Tap stability</dt><dd>After touchdown the pointer holds still until the pen clearly moves: 0 to 0.6 mm, measured on the tablet. Taps stay taps; double-clicks land.</dd></div>
+        <div><dt>Tip feel</dt><dd>How hard to press before it clicks.</dd></div>
+        <div><dt>Screen edges</dt><dd>Past the area, the pointer rests on the screen's edge, so a hidden Dock and hot corners work as with a mouse.</dd></div>
+        <div><dt>Modifier keys</dt><dd><kbd>⌘</kbd>&#8209;click, <kbd>⇧</kbd>&#8209;click and <kbd>⌥</kbd>&#8209;drag, read from the keyboard itself.</dd></div>
+      </dl>
+    </section>
+
+    <section class="sec" id="pen">
+      <h2>Pen</h2>
+      <dl class="rows">
+        <div><dt>Modes</dt><dd>Mouse mode for pointing. Tablet mode adds pressure, tilt and the eraser, for drawing apps.</dd></div>
+        <div><dt>Pressure</dt><dd>8192 levels on an Intuos Pro.</dd></div>
+        <div><dt>Buttons</dt><dd>Upper, lower and eraser: left, right or middle click, Back, Forward, or nothing.</dd></div>
+        <div><dt>Left-handed</dt><dd>Turns the tablet around.</dd></div>
+      </dl>
+    </section>
+
+    <section class="sec" id="app">
+      <h2>The app</h2>
+      <dl class="rows">
+        <div><dt>Made with</dt><dd>Swift. SwiftUI, AppKit and Metal.</dd></div>
+        <div><dt>Pipeline</dt><dd>One real-time thread reads each pen report, decodes it and moves the pointer in the same step. No queues, no hops, so a busy Mac adds no lag.</dd></div>
+        <div><dt>Tablets</dt><dd>Reads the tablet's own HID report descriptor, so there are no per-model tables. Made and tested on a Wacom Intuos Pro M; XP-Pen follows the same standard but isn't tested on hardware yet.</dd></div>
+        <div><dt>Lives in</dt><dd>The menu bar, like the one at the top of this page. Try it. One small settings window, and the icon can hide.</dd></div>
+        <div><dt>Moving over</dt><dd>Imports your OpenTabletDriver settings on first run.</dd></div>
+        <div><dt>Appearance</dt><dd>Light and dark.</dd></div>
+        <div><dt>Not included</dt><dd class="gone"><s>Electron</s><s>Background services</s><s>Kernel extension</s><s>Account</s><s>Telemetry</s></dd></div>
+      </dl>
+    </section>
+
+    <section class="sec" id="get">
+      <h2>Getting it</h2>
+      <dl class="rows">
+        <div><dt>Price</dt><dd>Free.</dd></div>
+        <div><dt>Source</dt><dd>Open, every line, on <a href="https://github.com/kemuri/pen-driver">GitHub</a>.</dd></div>
+        <div><dt>Requires</dt><dd>macOS 15 or later. Apple silicon or Intel.</dd></div>
+        <div><dt>Signed</dt><dd>Developer ID, notarized by Apple.</dd></div>
+        <div><dt>Download</dt><dd><a href="https://github.com/kemuri/pen-driver/releases/latest">The latest release</a>, from GitHub.</dd></div>
+      </dl>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <span>wdrive</span>
+  <nav aria-label="Project">
+    <a href="https://github.com/kemuri/pen-driver">GitHub</a>
+    <a href="https://github.com/kemuri/pen-driver/releases">Releases</a>
+    <a href="https://github.com/kemuri/pen-driver/issues">Issues</a>
+  </nav>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"><span>wdrive has quit. The pen is just a pen.</span><button type="button" id="reopen">Open wdrive</button></div>
+
+<script>
+/* engine:start — the app's dot grid as a live tablet. Same numbers as the app, scaled by K. */
+const Dots = (() => {
+  'use strict';
+  const root = document.documentElement;
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+  const reduceQuery = matchMedia('(prefers-reduced-motion: reduce)');
+  let reduce = reduceQuery.matches;
+  const theme = () => root.dataset.theme === 'light' ? 'light' : 'dark';
+
+  const DOT = 1.1, MAJOR = 1.9, EVERY = 5, BRIGHT = .32, MAJOR_BRIGHT = .60;
+  const HOVER_H = 8, HOVER_R = 40, HOVER_LAG = .1, HOVER_TINT = .85;
+  const PUSH = 3, SWEEP = 2.5, SETTLE = .45, BOUNCE = .4;
+  const HILL_H = 60, HILL_R = 46, WIDEN = .5, CURVE = .7, HOLD_TO_GROW = 1.2, RISE = .2, HALF_LIFE = 2.5;
+  const BRIGHTENS = .6, SHADING = .5, PEN_R = 4, PEN_RING = 1.5;
+  const CLICK = .3, TOUCH = .45, TAIL = .03, TILT = .45, MAX_HILLS = 160, INTRO = .5;
+  const PAL = {
+    dark:  { paper: [15, 12, 7],     ink: [220, 216, 210], yellow: [255, 205, 40] },
+    light: { paper: [245, 242, 236], ink: [38, 34, 28],    yellow: [227, 154, 0] },
+  };
+  const NI = 51, NY = 16, NB = NI * NY;
+  const all = [];
+
+  function make(stage, o) {
+    o = Object.assign({
+      mmW: 224, mmH: 148,                       // the tablet's active surface, for the readout
+      areas: { full: { l: 0, t: 0, w: 1, h: 1 } }, mode: 'full',
+      perRow: 86, minS: 5.5, maxS: 10.5,        // dot spacing: about this many across
+      outside: .45,                             // how much the dots outside the area show
+      mapPage: true,                            // elsewhere on the page, the page is the screen
+      paper: null,                              // theme => [r, g, b], when the tablet isn't the page's paper
+      onUpdate: null, onPen: null, onPress: null,
+    }, o);
+    const canvas = stage.querySelector('canvas');
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (!ctx) return null;
+
+    const fills = new Array(NB);
+    let paperCss = '', yellowCss = '';
+    function retheme() {
+      const pal = PAL[theme()], p = o.paper ? o.paper(theme()) : pal.paper, k = pal.ink, a = pal.yellow;
+      const ch = (i, wi, wy) => Math.round(clamp(p[i] + (k[i] - p[i]) * wi + (a[i] - p[i]) * wy, 0, 255));
+      for (let y = 0; y < NY; y++) for (let i = 0; i < NI; i++) {
+        const wy = y / (NY - 1), wi = i / (NI - 1);
+        fills[y * NI + i] = `rgb(${ch(0, wi, wy)},${ch(1, wi, wy)},${ch(2, wi, wy)})`;
+      }
+      paperCss = `rgb(${p.join(',')})`;
+      yellowCss = `rgb(${a.join(',')})`;
+    }
+
+    let mode = o.mode, enabled = true;
+    const areaPx = () => { const a = o.areas[mode]; return { l: a.l * W, t: a.t * H, w: a.w * W, h: a.h * H }; };
+
+    let W = 0, H = 0, dpr = 1, S = 9, K = S / 7, ox = 0, oy = 0;
+    let i0 = 0, j0 = 0, cols = 0, rows = 0;
+    let bx, by, colMajor, rowMajor, veil, hgt, built, joined;
+    let px, py, pr, pb, sx, sy, sr;
+    const counts = new Int32Array(NB), offs = new Int32Array(NB);
+    const gx = c => ox + (i0 + c) * S;
+    const gy = r => oy + (j0 + r) * S;
+    const mod = (n, m) => ((n % m) + m) % m;
+
+    function build() {
+      const box = stage.getBoundingClientRect();
+      W = Math.max(1, Math.round(box.width)); H = Math.max(1, Math.round(box.height));
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      const cw = Math.round(W * dpr), chh = Math.round(H * dpr);
+      if (canvas.width !== cw) canvas.width = cw;
+      if (canvas.height !== chh) canvas.height = chh;
+      S = clamp(W / o.perRow, o.minS, o.maxS); K = S / 7;
+      ox = W / 2; oy = H / 2;
+      i0 = Math.floor((-2 * S - ox) / S);
+      cols = Math.ceil((W + 2 * S - ox) / S) - i0 + 1;
+      j0 = Math.floor((-2 * S - oy) / S);
+      rows = Math.ceil((H + HILL_H * K * TILT + S - oy) / S) - j0 + 1;
+      const n = cols * rows;
+      bx = new Float32Array(cols); by = new Float32Array(rows);
+      colMajor = new Uint8Array(cols); rowMajor = new Uint8Array(rows);
+      const snap = v => (Math.floor(v * dpr) + .5) / dpr;
+      for (let c = 0; c < cols; c++) { bx[c] = snap(gx(c)); colMajor[c] = mod(i0 + c, EVERY) === 0 ? 1 : 0; }
+      for (let r = 0; r < rows; r++) { by[r] = snap(gy(r)); rowMajor[r] = mod(j0 + r, EVERY) === 0 ? 1 : 0; }
+      veil = new Float32Array(n); hgt = new Float32Array(n); built = new Float32Array(n); joined = new Float32Array(n);
+      px = new Float32Array(n); py = new Float32Array(n); pr = new Float32Array(n); pb = new Uint16Array(n);
+      sx = new Float32Array(n); sy = new Float32Array(n); sr = new Float32Array(n);
+      layVeil();
+      hills.length = 0; cursorDots.length = 0; cursorTarget = null;
+      const a = areaPx();
+      hover.tx = hover.x = clamp(hover.u, 0, 1) * a.w + a.l;
+      hover.ty = hover.y = clamp(hover.v, 0, 1) * a.h + a.t;
+      hover.px = hover.tx; hover.py = hover.ty;
+      updateCursor();
+      for (const d of cursorDots) d.a = 1;
+    }
+
+    // Dots fade at the tablet's rim, and step back outside the active area.
+    function layVeil() {
+      const a = areaPx(), rim = S * 1.6, soft = S * .9, out = o.outside;
+      for (let r = 0; r < rows; r++) {
+        const y = gy(r), ey = Math.min(y, H - y);
+        for (let c = 0; c < cols; c++) {
+          const x = gx(c), e = smooth(Math.min(x, W - x, ey) / rim);
+          const dx = Math.max(a.l - x, x - (a.l + a.w), 0), dy = Math.max(a.t - y, y - (a.t + a.h), 0);
+          const inside = 1 - smooth(Math.hypot(dx, dy) / soft);
+          veil[r * cols + c] = e * (out + (1 - out) * inside);
+        }
+      }
+    }
+
+    const hover = { x: 0, y: 0, tx: 0, ty: 0, px: 0, py: 0, u: o.u0 ?? .5, v: o.v0 ?? .5, amt: 1, shown: true };
+    let velX = 0, velY = 0, headX = 1, headY = 0, stir = 0, stirSpeed = 0;
+    let pressure = 0, shownPressure = 0, tiltX = 0, tiltY = 0, penKind = 'mouse';
+    const cursorDots = [];
+    let cursorTarget = null;
+    const hills = [];
+    let stroke = 0, retracing = false, dragX = 0, dragY = 0;
+    const pen = { down: false, id: -1, type: 'mouse', pressure: 0, since: 0 };
+    let intro = reduce ? 1 : 0;
+
+    const isTarget = d => !!cursorTarget && cursorTarget.i === d.i && cursorTarget.j === d.j;
+    function updateCursor() {
+      if (!hover.shown) { cursorTarget = null; return; }
+      const ni = Math.round((hover.tx - ox) / S), nj = Math.round((hover.ty - oy) / S);
+      const far = (i, j) => Math.hypot(ox + i * S - hover.tx, oy + j * S - hover.ty);
+      if (cursorTarget && far(cursorTarget.i, cursorTarget.j) < far(ni, nj) + S * .15) return;
+      cursorTarget = { i: ni, j: nj };
+      if (cursorDots.some(d => d.i === ni && d.j === nj)) return;
+      cursorDots.push({ i: ni, j: nj, a: 0 });
+      if (cursorDots.length > 8) cursorDots.splice(0, cursorDots.length - 8);
+    }
+    function aimLocal(X, Y) {
+      const a = areaPx();
+      hover.px = X; hover.py = Y;
+      hover.tx = X; hover.ty = Y + HOVER_H * K * TILT;
+      hover.u = (X - a.l) / a.w; hover.v = (Y - a.t) / a.h;
+    }
+    function aimMapped(u, v) {
+      const a = areaPx();
+      hover.u = clamp(u, 0, 1); hover.v = clamp(v, 0, 1);
+      hover.px = hover.tx = a.l + hover.u * a.w; hover.py = hover.ty = a.t + hover.v * a.h;
+    }
+
+    const hillRadius = h => HILL_R * K * (1 - WIDEN + WIDEN * h.peak);
+    function raise(x, y, peak, joins) {
+      hills.push({ x, y, peak, amount: reduce ? peak : 0, held: true, fading: false, stroke, joins });
+      while (hills.length > MAX_HILLS) { const k = hills.findIndex(h => !h.held); hills.splice(k < 0 ? 0 : k, 1); }
+    }
+    function strength() {
+      if (pen.type === 'pen' && pen.pressure > 0) return Math.pow(clamp(pen.pressure, 0, 1), CURVE);
+      const start = pen.type === 'touch' ? TOUCH : CLICK;
+      if (reduce) return .6;
+      return start + (1 - start) * Math.min((performance.now() - pen.since) / 1000 / HOLD_TO_GROW, 1);
+    }
+    function press() {
+      if (!hills.some(h => h.held)) stroke++;
+      retracing = false;
+      dragX = hover.tx; dragY = hover.ty;
+      raise(hover.tx, hover.ty, strength(), false);
+    }
+    function drag() {
+      const last = hills[hills.length - 1];
+      if (!last || !last.held) return;
+      const x = hover.tx, y = hover.ty, px0 = dragX, py0 = dragY;
+      dragX = x; dragY = y;
+      if (Math.hypot(x - last.x, y - last.y) < hillRadius(last) * .5) return;
+      if (hills.some(h => h.held && Math.hypot(x - h.x, y - h.y) < hillRadius(h) * .25)) { retracing = true; return; }
+      const s = strength();
+      if (retracing) raise(px0, py0, s, false);
+      retracing = false;
+      raise(x, y, s, true);
+    }
+    function release() {
+      pen.down = false;
+      for (const h of hills) h.held = false;
+      if (reduce) hills.length = 0;
+    }
+
+    function step(dt) {
+      if (intro < 1) intro = Math.min(1, intro + dt / INTRO);
+      const lx = hover.x, ly = hover.y;
+      const follow = reduce ? 1 : 1 - Math.exp(-dt / HOVER_LAG);
+      hover.x += (hover.tx - hover.x) * follow; hover.y += (hover.ty - hover.y) * follow;
+      if (Math.hypot(hover.tx - hover.x, hover.ty - hover.y) < .05) { hover.x = hover.tx; hover.y = hover.ty; }
+      const shown = hover.shown ? 1 : 0;
+      hover.amt += (shown - hover.amt) * (reduce ? 1 : 1 - Math.exp(-dt / .2));
+      if (Math.abs(shown - hover.amt) < .002) hover.amt = shown;
+
+      if (reduce) { stir = stirSpeed = velX = velY = 0; }
+      else {
+        const sm = 1 - Math.exp(-dt / .05);
+        velX += ((hover.x - lx) / dt - velX) * sm; velY += ((hover.y - ly) / dt - velY) * sm;
+        const speed = Math.hypot(velX, velY);
+        if (speed > 1) { headX = velX / speed; headY = velY / speed; }
+        if (speed < .5) { velX = 0; velY = 0; }
+        const target = Math.min(speed / (HOVER_R * K * 10), 1) * hover.amt;
+        const omega = 8 / SETTLE, damping = 1 - .9 * BOUNCE;
+        const n = Math.max(1, Math.ceil(dt * 240)), h = dt / n;
+        for (let q = 0; q < n; q++) {
+          stirSpeed += (omega * omega * (target - stir) - 2 * damping * omega * stirSpeed) * h;
+          stir += stirSpeed * h;
+        }
+        if (target === 0 && Math.abs(stir) < .002 && Math.abs(stirSpeed) < .02) { stir = 0; stirSpeed = 0; }
+      }
+
+      updateCursor();
+      const turn = reduce ? 1 : 1 - Math.exp(-dt / .05);
+      for (const d of cursorDots) {
+        const t = isTarget(d) ? 1 : 0;
+        d.a += (t - d.a) * turn;
+        if (Math.abs(t - d.a) < .01) d.a = t;
+      }
+      for (let q = cursorDots.length - 1; q >= 0; q--) if (cursorDots[q].a === 0 && !isTarget(cursorDots[q])) cursorDots.splice(q, 1);
+
+      pressure = pen.down ? strength() : 0;
+      if (pen.down) { const last = hills[hills.length - 1]; if (last && last.held) last.peak = reduce ? pressure : Math.max(last.peak, pressure); }
+      shownPressure += (pressure - shownPressure) * (reduce ? 1 : 1 - Math.exp(-dt / .06));
+      if (Math.abs(pressure - shownPressure) < .002) shownPressure = pressure;
+
+      const rise = reduce ? 1 : 1 - Math.exp(-dt / RISE), fade = Math.exp(-Math.LN2 * dt / HALF_LIFE);
+      for (let q = hills.length - 1; q >= 0; q--) {
+        const h = hills[q];
+        if (!h.held && h.amount >= h.peak * .97) h.fading = true;
+        if (h.fading) h.amount = h.amount * fade - TAIL * dt;
+        else h.amount += (h.peak - h.amount) * rise;
+        if (h.fading && h.amount * HILL_H < .5) hills.splice(q, 1);
+      }
+    }
+
+    function settled() {
+      if (reduce) return true;
+      if (intro < 1 || pen.down || hills.length) return false;
+      if (hover.x !== hover.tx || hover.y !== hover.ty || hover.amt !== (hover.shown ? 1 : 0)) return false;
+      if (stir !== 0 || stirSpeed !== 0 || shownPressure !== pressure) return false;
+      return cursorDots.every(d => d.a === (isTarget(d) ? 1 : 0));
+    }
+
+    let a0, a1, b0, b1;
+    function reach(x0, y0, x1, y1) {
+      const c0 = Math.max(0, Math.floor((x0 - ox) / S) - i0), c1 = Math.min(cols - 1, Math.ceil((x1 - ox) / S) - i0);
+      const r0 = Math.max(0, Math.floor((y0 - oy) / S) - j0), r1 = Math.min(rows - 1, Math.ceil((y1 - oy) / S) - j0);
+      if (r0 < a0) a0 = r0; if (r1 > a1) a1 = r1; if (c0 < b0) b0 = c0; if (c1 > b1) b1 = c1;
+      return [c0, c1, r0, r1];
+    }
+    function ridge(tipP, tail) {
+      const far = 2 * Math.max(tipP.r, tail.r);
+      const [c0, c1, r0, r1] = reach(Math.min(tipP.x, tail.x) - far, Math.min(tipP.y, tail.y) - far, Math.max(tipP.x, tail.x) + far, Math.max(tipP.y, tail.y) + far);
+      const wx = tipP.x - tail.x, wy = tipP.y - tail.y, len2 = wx * wx + wy * wy;
+      for (let r = r0; r <= r1; r++) {
+        const y = gy(r);
+        for (let c = c0; c <= c1; c++) {
+          const x = gx(c);
+          const t = len2 > 1e-6 ? clamp(((x - tail.x) * wx + (y - tail.y) * wy) / len2, 0, 1) : 1;
+          const dx = x - tail.x - wx * t, dy = y - tail.y - wy * t, rad = tail.r + (tipP.r - tail.r) * t;
+          const d2 = (dx * dx + dy * dy) / (rad * rad);
+          if (d2 < 4) {
+            const v = (tail.a + (tipP.a - tail.a) * t) * Math.exp(-3 * d2), k = r * cols + c;
+            if (v > joined[k]) joined[k] = v;
+          }
+        }
+      }
+    }
+    function fold() {
+      for (let r = a0; r <= a1; r++) for (let c = b0; c <= b1; c++) {
+        const k = r * cols + c, v = joined[k];
+        if (v > 0) { built[k] += v * (1 - built[k]); joined[k] = 0; }
+      }
+    }
+
+    function draw() {
+      if (!W) return;
+      a0 = rows; a1 = -1; b0 = cols; b1 = -1;
+      hgt.fill(0);
+      if (hills.length) {
+        built.fill(0);
+        let prev = null, cur = hills[0].stroke;
+        for (const h of hills) {
+          if (h.stroke !== cur) { fold(); cur = h.stroke; prev = null; }
+          const end = { x: h.x, y: h.y, a: Math.max(0, h.amount), r: hillRadius(h) };
+          if (end.a > 0) ridge(end, h.joins && prev ? prev : end);
+          prev = end;
+        }
+        fold();
+        for (let r = a0; r <= a1; r++) for (let c = b0; c <= b1; c++) { const k = r * cols + c; hgt[k] = HILL_H * K * built[k]; }
+      }
+      const hoverR = HOVER_R * K, tintR = hoverR * 1.24, bumpH = HOVER_H * K * hover.amt;
+      const inv = 1 / (hoverR * hoverR), invTint = 1 / (tintR * tintR);
+      if (hover.amt > 0) {
+        const [c0, c1, r0, r1] = reach(hover.x - 2 * hoverR, hover.y - 2 * hoverR, hover.x + 2 * hoverR, hover.y + 2 * hoverR);
+        for (let r = r0; r <= r1; r++) {
+          const dy = gy(r) - hover.y;
+          for (let c = c0; c <= c1; c++) {
+            const dx = gx(c) - hover.x, s2 = (dx * dx + dy * dy) * inv;
+            if (s2 < 4) hgt[r * cols + c] += bumpH * Math.exp(-3 * s2);
+          }
+        }
+      }
+      a0 = Math.max(0, a0 - 1); b0 = Math.max(0, b0 - 1); a1 = Math.min(rows - 2, a1 + 1); b1 = Math.min(cols - 2, b1 + 1);
+
+      const highlight = (HOVER_TINT + (1 - HOVER_TINT) * shownPressure) * hover.amt;
+      const push = PUSH * K * stir, sweepX = headX * SWEEP * K * stir, sweepY = headY * SWEEP * K * stir;
+      const rMinor = DOT * K / 2, rMajor = MAJOR * K / 2, fullH = HILL_H * K;
+      let front = Infinity, band = 1;
+      const fromX = hover.tx, fromY = hover.ty;
+      if (intro < 1) {
+        band = Math.max(W, H) * .45;
+        const e = 1 - Math.pow(1 - intro, 2);
+        front = e * (Math.hypot(Math.max(fromX, W - fromX), Math.max(fromY, H - fromY)) + band);
+      }
+
+      counts.fill(0);
+      let n = 0;
+      for (let r = 0; r < rows; r++) {
+        const row = r * cols, y0 = by[r], majorRow = rowMajor[r] === 1, live = r >= a0 && r <= a1;
+        for (let c = 0; c < cols; c++) {
+          const k = row + c;
+          let f = veil[k];
+          if (f < .012) continue;
+          let x = bx[c], y = y0;
+          if (front !== Infinity) { f *= smooth((front - Math.hypot(x - fromX, y - fromY)) / band); if (f < .012) continue; }
+          const major = majorRow && colMajor[c] === 1;
+          let rad = major ? rMajor : rMinor, b = major ? MAJOR_BRIGHT : BRIGHT, tint = 0;
+          if (live && c >= b0 && c <= b1) {
+            const dx = x - hover.x, dy = y - hover.y, d2 = dx * dx + dy * dy, s2 = d2 * inv;
+            if (s2 < 4 && (push !== 0 || sweepX !== 0 || sweepY !== 0)) {
+              let hold = 0;
+              for (const d of cursorDots) if (d.i === i0 + c && d.j === j0 + r) hold = d.a;
+              const len = Math.sqrt(d2), e = Math.exp(-3 * s2) * (1 - hold);
+              x += ((len > 1e-3 ? dx / len : 0) * push + sweepX) * e;
+              y += ((len > 1e-3 ? dy / len : 0) * push + sweepY) * e;
+            }
+            const t2 = d2 * invTint;
+            if (t2 < 2.56) {
+              let e = Math.exp(-3 * t2);
+              const s = Math.sqrt(t2);
+              if (s > 1.2) { const v = (s - 1.2) / .4; e *= 1 - v * v * (3 - 2 * v); }
+              tint = highlight * e;
+            }
+            const h = hgt[k];
+            if (h !== 0) {
+              const lift = clamp(h / fullH, -.5, 1.5);
+              rad *= Math.max(1 + lift, .2);
+              const facing = ((hgt[k + 1] - h) + (hgt[k + cols] - h)) / S;
+              b *= (1 + BRIGHTENS * Math.max(lift, 0)) * (1 + SHADING * clamp(facing * .7071 * 1.5, -1, 1));
+              if (b > 1) b = 1;
+              y -= h * TILT;
+            }
+          }
+          const bucket = Math.round(f * tint * (NY - 1)) * NI + Math.round(f * (1 - tint) * b * (NI - 1));
+          if (bucket === 0) continue;
+          px[n] = x; py[n] = y; pr[n] = rad; pb[n] = bucket; n++;
+          counts[bucket]++;
+        }
+      }
+      let acc = 0;
+      for (let q = 0; q < NB; q++) { offs[q] = acc; acc += counts[q]; }
+      for (let q = 0; q < n; q++) { const k = offs[pb[q]]++; sx[k] = px[q]; sy[k] = py[q]; sr[k] = pr[q]; }
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = paperCss;
+      ctx.fillRect(0, 0, W, H);
+      let start = 0;
+      for (let q = 0; q < NB; q++) {
+        const cnt = counts[q];
+        if (!cnt) continue;
+        const end = start + cnt;
+        ctx.beginPath();
+        for (let k = start; k < end; k++) { const rr = sr[k], x = sx[k], y = sy[k]; ctx.moveTo(x + rr, y); ctx.arc(x, y, rr, 0, 6.2832); }
+        ctx.fillStyle = fills[q];
+        ctx.fill();
+        start = end;
+      }
+
+      const penR = PEN_R * K * (1 - .4 * shownPressure);
+      for (const d of cursorDots) {
+        const c = d.i - i0, r = d.j - j0;
+        if (d.a <= 0 || c < 0 || r < 0 || c >= cols || r >= rows) continue;
+        let a = d.a * Math.min(1, hover.amt * 1.4);
+        if (front !== Infinity) a *= smooth(front / band);
+        if (a <= 0) continue;
+        const x = bx[c], y = by[r] - hgt[r * cols + c] * TILT;
+        const base = (colMajor[c] && rowMajor[r] ? rMajor : rMinor), rad = base + (penR - base) * d.a;
+        ctx.globalAlpha = a;
+        ctx.fillStyle = paperCss;
+        ctx.beginPath(); ctx.arc(x, y, rad + PEN_RING * K * d.a, 0, 6.2832); ctx.fill();
+        ctx.fillStyle = yellowCss;
+        ctx.beginPath(); ctx.arc(x, y, rad, 0, 6.2832); ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+      if (o.onUpdate) o.onUpdate(api.state());
+    }
+
+    let raf = 0, last = 0, onScreen = true;
+    function frame(now) {
+      raf = 0;
+      const dt = last ? clamp((now - last) / 1000, .001, .05) : 1 / 60;
+      last = now;
+      step(dt);
+      draw();
+      if (settled()) last = 0; else kick();
+    }
+    function kick() { if (!raf && onScreen && !document.hidden) raf = requestAnimationFrame(frame); }
+
+    /* Input: the pointer is the pen. */
+    const local = e => { const b = stage.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+    const inside = (X, Y) => X >= 0 && Y >= 0 && X <= W && Y <= H;
+    const readPen = e => {
+      penKind = e.pointerType;
+      if (e.pointerType === 'pen') { tiltX = Math.round(e.tiltX || 0); tiltY = Math.round(e.tiltY || 0); }
+    };
+    const tell = () => { if (o.onPen) o.onPen(api.state()); };
+
+    window.addEventListener('pointermove', e => {
+      if (!e.isPrimary || !enabled) return;
+      const [X, Y] = local(e);
+      if (e.pointerType === 'touch') {
+        if (!pen.down || e.pointerId !== pen.id) return;
+        pen.pressure = e.pressure;
+        aimLocal(clamp(X, 0, W), clamp(Y, 0, H)); drag(); tell(); kick(); return;
+      }
+      readPen(e);
+      if (pen.down && e.pointerId === pen.id) { pen.pressure = e.pressure; aimLocal(clamp(X, 0, W), clamp(Y, 0, H)); drag(); }
+      else if (inside(X, Y)) aimLocal(X, Y);
+      else if (o.mapPage) aimMapped(e.clientX / innerWidth, e.clientY / innerHeight);
+      else return;
+      tell();
+      if (onScreen) kick();
+    }, { passive: true });
+
+    stage.addEventListener('pointerdown', e => {
+      if (!enabled || !e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      const [X, Y] = local(e);
+      readPen(e);
+      pen.down = true; pen.id = e.pointerId; pen.type = e.pointerType; pen.pressure = e.pressure; pen.since = performance.now();
+      aimLocal(X, Y); press();
+      if (e.pointerType !== 'touch') { try { stage.setPointerCapture(e.pointerId); } catch (_) {} }
+      if (o.onPress) o.onPress();
+      tell();
+      kick();
+    });
+    stage.addEventListener('mousedown', e => { if (e.button === 0) e.preventDefault(); });
+    const lift = e => { if (!pen.down || e.pointerId !== pen.id) return; release(); tell(); kick(); if (reduce) draw(); };
+    window.addEventListener('pointerup', lift);
+    window.addEventListener('pointercancel', lift);
+    window.addEventListener('blur', () => { if (pen.down) { release(); tell(); kick(); } });
+
+    let sizing = 0;
+    const resized = () => { if (!sizing) sizing = requestAnimationFrame(() => { sizing = 0; build(); draw(); kick(); }); };
+    if ('ResizeObserver' in window) {
+      let first = true;
+      new ResizeObserver(() => { if (first) { first = false; return; } resized(); }).observe(stage);
+    } else window.addEventListener('resize', resized);
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(([en]) => { onScreen = en.isIntersecting; if (onScreen && !settled()) kick(); }).observe(stage);
+    }
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { last = 0; if (!settled()) kick(); } });
+
+    const api = {
+      stage,
+      state: () => ({
+        u: hover.u, v: hover.v, down: pen.down, kind: penKind, tiltX, tiltY,
+        pressure: pen.down ? strength() : 0, shown: shownPressure,
+        xmm: clamp(hover.px / W, 0, 1) * o.mmW, ymm: clamp(hover.py / H, 0, 1) * o.mmH,
+      }),
+      setMode(m) {
+        if (m === mode || !o.areas[m]) return;
+        mode = m; layVeil(); aimMapped(hover.u, hover.v); tell(); kick(); if (reduce) draw();
+      },
+      get mode() { return mode; },
+      setEnabled(on) {
+        enabled = on; hover.shown = on;
+        stage.classList.toggle('off', !on);
+        if (!on && pen.down) release();
+        updateCursor(); kick(); if (reduce) { step(1 / 60); draw(); }
+      },
+      retheme() { retheme(); draw(); },
+      reduceChanged() {
+        if (reduce) { intro = 1; hills.length = 0; hover.x = hover.tx; hover.y = hover.ty; hover.amt = hover.shown ? 1 : 0; }
+        kick();
+      },
+    };
+    retheme();
+    build();
+    if (reduce) { step(1 / 60); draw(); } else { draw(); kick(); }
+    all.push(api);
+    return api;
+  }
+
+  const reduceChanged = e => { reduce = e.matches; for (const t of all) t.reduceChanged(); };
+  if (reduceQuery.addEventListener) reduceQuery.addEventListener('change', reduceChanged);
+
+  return { make, theme, retheme: () => { for (const t of all) t.retheme(); }, get reduce() { return reduce; } };
+})();
+/* engine:end */
+
+(() => {
+  'use strict';
+  const root = document.documentElement;
+  const themeBtn = document.getElementById('theme');
+  const themeMeta = document.querySelector('meta[name="theme-color"]');
+
+  /* The tablet, with the two displays of the spec's examples. */
+  const TAB = 224 / 148;
+  const ASPECT = { all: 3.56 / 1.1, main: 1.6 };
+  const AREAS = {};
+  for (const m of ['all', 'main']) {
+    AREAS[m + ':displays'] = { l: 0, t: (1 - TAB / ASPECT[m]) / 2, w: 1, h: TAB / ASPECT[m] };
+    AREAS[m + ':fill'] = { l: 0, t: 0, w: 1, h: 1 };
+    AREAS[m + ':custom'] = { l: .14, t: .2, w: .62, h: .58 };
+  }
+  let map = 'all', prop = 'displays';
+  const areaEl = document.getElementById('area');
+  const rx = document.getElementById('rx'), ry = document.getElementById('ry'), rp = document.getElementById('rp');
+  let key = '';
+  const tablet = Dots.make(document.getElementById('tablet'), {
+    areas: AREAS, mode: 'all:displays', perRow: 66, minS: 5.5, maxS: 9,
+    paper: t => t === 'light' ? [237, 233, 226] : [22, 19, 14],
+    onUpdate(s) {
+      const k = s.xmm.toFixed(1) + s.ymm.toFixed(1) + s.shown.toFixed(2);
+      if (k === key) return;
+      key = k;
+      rx.textContent = s.xmm.toFixed(1); ry.textContent = s.ymm.toFixed(1); rp.textContent = s.shown.toFixed(2);
+    },
+  });
+  function placeArea() {
+    const a = AREAS[map + ':' + prop];
+    Object.assign(areaEl.style, { left: a.l * 100 + '%', top: a.t * 100 + '%', width: a.w * 100 + '%', height: a.h * 100 + '%' });
+    areaEl.dataset.map = map;
+    if (tablet) tablet.setMode(map + ':' + prop);
+  }
+  placeArea();
+  const opts = document.querySelectorAll('.opt');
+  for (const b of opts) b.addEventListener('click', () => {
+    if (b.dataset.map) map = b.dataset.map;
+    if (b.dataset.prop) prop = b.dataset.prop;
+    for (const o of opts) o.setAttribute('aria-pressed', String(o.dataset.map ? o.dataset.map === map : o.dataset.prop === prop));
+    placeArea();
+  });
+
+  /* The menu bar: wdrive's menu works. */
+  const btn = document.getElementById('wdbtn'), menu = document.getElementById('wdmenu');
+  const items = Array.from(menu.querySelectorAll('.item'));
+  function openMenu(on, focus) {
+    if (on) {
+      const b = btn.getBoundingClientRect();
+      menu.style.left = Math.max(8, Math.min(innerWidth - menu.offsetWidth - 8, b.left)) + 'px';
+    }
+    menu.classList.toggle('open', on);
+    btn.setAttribute('aria-expanded', String(on));
+    if (on && focus) items[0].focus();
+  }
+  btn.addEventListener('click', e => { e.stopPropagation(); openMenu(!menu.classList.contains('open'), e.detail === 0); });
+  document.addEventListener('click', e => { if (!menu.contains(e.target)) openMenu(false); });
+  document.addEventListener('keydown', e => {
+    if (!menu.classList.contains('open')) return;
+    const i = items.indexOf(document.activeElement);
+    if (e.key === 'Escape') { openMenu(false); btn.focus(); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+  });
+
+  const penItem = document.getElementById('penitem');
+  function setPen(on) {
+    root.dataset.pen = on ? 'on' : 'off';
+    penItem.setAttribute('aria-checked', String(on));
+    penItem.querySelector('.sw').toggleAttribute('data-on', on);
+    if (tablet) tablet.setEnabled(on);
+  }
+  penItem.addEventListener('click', () => setPen(penItem.getAttribute('aria-checked') !== 'true'));
+
+  document.getElementById('settingsitem').addEventListener('click', () => {
+    openMenu(false);
+    const sec = document.getElementById('mapping');
+    sec.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    sec.classList.remove('flash'); void sec.offsetWidth; sec.classList.add('flash');
+  });
+
+  const toast = document.getElementById('toast');
+  document.getElementById('quititem').addEventListener('click', () => {
+    openMenu(false);
+    setPen(false);
+    btn.hidden = true;
+    toast.classList.add('on');
+  });
+  document.getElementById('reopen').addEventListener('click', () => {
+    toast.classList.remove('on');
+    btn.hidden = false;
+    setPen(true);
+    btn.focus();
+  });
+
+  const clock = document.getElementById('clock');
+  const tick = () => {
+    const d = new Date();
+    clock.textContent = d.toLocaleDateString(undefined, { weekday: 'short' }) + ' ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  };
+  tick(); setInterval(tick, 20000);
+
+  /* Theme */
+  function syncTheme() {
+    const light = Dots.theme() === 'light';
+    if (themeMeta) themeMeta.content = light ? '#F5F2EC' : '#0F0C07';
+    themeBtn.setAttribute('aria-label', light ? 'Switch to night appearance' : 'Switch to day appearance');
+  }
+  themeBtn.addEventListener('click', () => {
+    root.dataset.theme = Dots.theme() === 'light' ? 'dark' : 'light';
+    try { localStorage.setItem('wdrive-theme', root.dataset.theme); } catch (e) {}
+    syncTheme(); Dots.retheme();
+  });
+  syncTheme();
+})();
+</script>
+</body>
+</html>
