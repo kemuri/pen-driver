@@ -4,12 +4,6 @@ A minimal, native macOS driver for Wacom and XP-Pen tablets: area mapping across
 displays, click guard (tap stability), and pen button mapping. Written as a low-latency
 replacement for OpenTabletDriver, whose cursor lags when the system is under heavy load.
 
-## Install
-
-Download the latest `wdrive-<version>.dmg` from
-[Releases](https://github.com/kemuri/pen-driver/releases), open it and drag wdrive to
-Applications. It's signed with a Developer ID and notarized by Apple.
-
 ## Build
 
     ./build.sh             # → build/wdrive.app, installed to /Applications (a running copy restarts from there)
@@ -19,22 +13,6 @@ Applications. It's signed with a Developer ID and notarized by Apple.
 Requires macOS 15+ and Xcode. `build.sh` signs with your Developer ID / Apple Development
 certificate if one is installed (a stable signature keeps the permission grants across
 rebuilds), otherwise ad-hoc. Set `WDRIVE_IDENTITY` to choose one.
-
-## Release
-
-    Scripts/release.sh                # → build/wdrive-<version>.dmg, notarized and stapled
-    Scripts/release.sh --publish      # also creates a draft GitHub release v<version> with it
-    Scripts/release.sh --no-notarize  # just build and package, to check locally
-
-The version comes from `CFBundleShortVersionString` in `Resources/Info.plist`. The build is
-universal (Apple silicon and Intel), signed with Developer ID and the hardened runtime. Store
-notarization credentials once with
-`xcrun notarytool store-credentials wdrive --apple-id <apple-id> --team-id <team-id>`
-(set `WDRIVE_NOTARY_PROFILE` to use another profile name).
-
-On first launch, allow **Input Monitoring** (to read the tablet) and **Accessibility** (to move
-the pointer). If OpenTabletDriver is running, quit it (the settings window offers a button). Existing
-OpenTabletDriver settings (buttons, tip threshold, left-handed, display) are imported on first run.
 
 ## Features
 
