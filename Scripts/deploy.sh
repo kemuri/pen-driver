@@ -78,12 +78,21 @@ tree=$(
     printf '100644 blob %s\t%s\n' "$blob" "$name"
   done | git mktree
 )
-page_commit=$(git commit-tree "$tree" "${parent[@]}" -m "Publish wdrive $version from $commit")
-git push origin "${page_commit}:refs/heads/gh-pages"
-if [[ "$pages" == false ]] && [[ "$(gh api "repos/$repo" --jq .has_pages)" == false ]]; then
-  gh api "repos/$repo/pages" --method POST -f 'source[branch]=gh-pages' -f 'source[path]=/' --silent
+if [[ -n "$branch" && "$(git rev-parse 'FETCH_HEAD^{tree}')" == "$tree" ]]; then
+  page_commit=$(git rev-parse FETCH_HEAD)
+else
+  page_commit=$(git commit-tree "$tree" "${parent[@]}" -m "Publish wdrive $version from $commit")
+  git push origin "${page_commit}:refs/heads/gh-pages"
 fi
-echo "Pages commit $page_commit pushed. Checking deployment…"
+if [[ "$pages" == false ]]; then
+  # GitHub can enable Pages asynchronously on the first gh-pages push.
+  if ! gh api "repos/$repo/pages" --silent 2>/dev/null; then
+    gh api "repos/$repo/pages" --method POST -f 'source[branch]=gh-pages' -f 'source[path]=/' --silent ||
+      gh api "repos/$repo/pages" --silent
+  fi
+  [[ "$(gh api "repos/$repo/pages" --jq '.source.branch + ":" + .source.path')" == "gh-pages:/" ]] || exit 1
+fi
+echo "Checking Pages deployment for $page_commit…"
 for attempt in {1..48}; do
   url=$(gh api "repos/$repo/pages" --jq .html_url)
   if curl -fsSL "${url}index.html?rev=$page_commit" -o build/live-index.html 2>/dev/null &&
