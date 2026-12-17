@@ -25,14 +25,12 @@ for scale in [1, 2] {
     ctx.setLineCap(.round)
     ctx.setLineJoin(.round)
     ctx.setLineWidth(2.5)
-    ctx.move(to: CGPoint(x: 278, y: 196))
+    ctx.move(to: CGPoint(x: 275, y: 196))
     ctx.addLine(to: CGPoint(x: 325, y: 196))
     ctx.move(to: CGPoint(x: 313, y: 208))
     ctx.addLine(to: CGPoint(x: 325, y: 196))
     ctx.addLine(to: CGPoint(x: 313, y: 184))
     ctx.strokePath()
-    ctx.setFillColor(NSColor(srgbRed: 1, green: 205/255, blue: 40/255, alpha: 1).cgColor)
-    ctx.fillEllipse(in: CGRect(x: 269, y: 191, width: 10, height: 10))
     let label = NSAttributedString(string: "Drag wdrive to Applications to install.", attributes: [
         .font: NSFont.systemFont(ofSize: 14, weight: .medium), .foregroundColor: ink
     ])
