@@ -8,7 +8,7 @@ case "$mode" in
   *) echo "Usage: Scripts/deploy.sh [--check | --publish | --pages-only]" >&2; exit 2 ;;
 esac
 (( $# <= 1 )) || exit 2
-repo=kemuri/pen-driver
+repo=kemuri/wdrive
 version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)
 tag=v$version
 commit=$(git rev-parse HEAD)

@@ -2,7 +2,7 @@
 
 Use a Mac with Xcode, a Developer ID Application certificate, Python 3, uv and the
 GitHub CLI. The GitHub account needs permission to publish releases and configure
-Pages on kemuri/pen-driver. The DMG layout uses dmgbuild 2.0.0 via uv.
+Pages on kemuri/wdrive. The DMG layout uses dmgbuild 2.0.0 via uv.
 
 1. Update both version keys in `Resources/Info.plist`. Prepend the new version,
    title and changes to `site/releases.json`. Keep older entries for the release archive.

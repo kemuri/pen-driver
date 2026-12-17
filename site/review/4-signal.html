@@ -271,11 +271,11 @@
       <h1>One thread from pen to pointer.</h1>
       <p class="lede">wdrive is a native macOS driver for Wacom and XP-Pen tablets. Each pen report is read, decoded and turned into pointer movement in one step, on one real-time thread, so a busy Mac doesn't add lag. <strong>All the features, none of the bloat, and the source is open.</strong></p>
       <div class="actions">
-        <a class="btn btn-primary" href="https://github.com/kemuri/pen-driver/releases/latest">
+        <a class="btn btn-primary" href="https://github.com/kemuri/wdrive/releases/latest">
           <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2.5v9M5 8l4 4 4-4M3 15.5h12"/></svg>
           Download for Mac
         </a>
-        <a class="btn btn-ghost" href="https://github.com/kemuri/pen-driver">Source on GitHub</a>
+        <a class="btn btn-ghost" href="https://github.com/kemuri/wdrive">Source on GitHub</a>
       </div>
       <p class="req">macOS 15 or later. Apple silicon and Intel. Free.</p>
     </div>
@@ -355,11 +355,11 @@
     <div>
       <h2 id="source-h">Open source, small enough to read.</h2>
       <p class="intro">The logic that decides where your pointer goes is plain, pure Swift, kept apart from the hardware and covered by unit tests. The part that talks to the tablet and the pointer is separate and thin.</p>
-      <a class="btn btn-ghost" href="https://github.com/kemuri/pen-driver">Read it on GitHub</a>
+      <a class="btn btn-ghost" href="https://github.com/kemuri/wdrive">Read it on GitHub</a>
     </div>
     <div>
       <figure class="term">
-        <pre class="tree wide" aria-label="Repository layout"><span class="k">pen-driver/</span>
+        <pre class="tree wide" aria-label="Repository layout"><span class="k">wdrive/</span>
 ├─ Sources/
 │  ├─ PenCore/                   <span class="n">pure logic, unit-tested</span>
 │  │  ├─ HIDDescriptor.swift     <span class="d">report descriptor parser</span>
@@ -369,7 +369,7 @@
 │                                <span class="n">the settings window</span>
 ├─ Tests/PenCoreTests/
 └─ build.sh</pre>
-        <pre class="tree narrow" aria-label="Repository layout"><span class="k">pen-driver/</span>
+        <pre class="tree narrow" aria-label="Repository layout"><span class="k">wdrive/</span>
 ├─ Sources/
 │  ├─ PenCore/    <span class="n">pure logic, unit-tested</span>
 │  │  ├─ HIDDescriptor.swift
@@ -396,7 +396,7 @@
     <div class="note">
       <p>I used OpenTabletDriver on my Mac, and it worked, until the Mac got busy. Then the cursor fell behind the pen, which is the one thing a pen can't do.</p>
       <p>So I wrote a small native driver that does that one job directly: read the pen, move the pointer, nothing in between. Then I added the settings I actually use, and stopped there.</p>
-      <p>I develop it on a Wacom Intuos Pro M, so that's the tablet it's proven on. XP-Pen tablets follow the same standard and should work, but I haven't tried one yet. If you have one, <a href="https://github.com/kemuri/pen-driver/issues">tell me how it goes</a>.</p>
+      <p>I develop it on a Wacom Intuos Pro M, so that's the tablet it's proven on. XP-Pen tablets follow the same standard and should work, but I haven't tried one yet. If you have one, <a href="https://github.com/kemuri/wdrive/issues">tell me how it goes</a>.</p>
     </div>
   </section>
 
@@ -440,11 +440,11 @@
   <section class="wrap end" aria-labelledby="end-h">
     <h2 id="end-h">Get the pointer back under the pen.</h2>
     <div class="actions">
-      <a class="btn btn-primary" href="https://github.com/kemuri/pen-driver/releases/latest">
+      <a class="btn btn-primary" href="https://github.com/kemuri/wdrive/releases/latest">
         <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2.5v9M5 8l4 4 4-4M3 15.5h12"/></svg>
         Download for Mac
       </a>
-      <a class="btn btn-ghost" href="https://github.com/kemuri/pen-driver">Source on GitHub</a>
+      <a class="btn btn-ghost" href="https://github.com/kemuri/wdrive">Source on GitHub</a>
     </div>
     <p class="req">macOS 15 or later. Apple silicon and Intel. Free.</p>
   </section>
@@ -452,9 +452,9 @@
 
 <footer class="wrap"><div class="foot">
   <span class="grow">wdrive, a native driver for pen tablets on macOS.</span>
-  <a href="https://github.com/kemuri/pen-driver">GitHub</a>
-  <a href="https://github.com/kemuri/pen-driver/releases/latest">Releases</a>
-  <a href="https://github.com/kemuri/pen-driver/issues">Issues</a>
+  <a href="https://github.com/kemuri/wdrive">GitHub</a>
+  <a href="https://github.com/kemuri/wdrive/releases/latest">Releases</a>
+  <a href="https://github.com/kemuri/wdrive/issues">Issues</a>
 </div></footer>
 
 <script>

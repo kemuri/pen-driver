@@ -37,7 +37,7 @@ if args.app:
                           f'<dd style="--value:{mb}"><span><span class="sr-only">wdrive </span>{mb} MB', home, count=1)
     if count != 1:
         raise SystemExit("Missing app size bar")
-latest = "https://github.com/kemuri/pen-driver/releases/latest/download/wdrive.dmg"
+latest = "https://github.com/kemuri/wdrive/releases/latest/download/wdrive.dmg"
 if home.count(latest) != 2:
     raise SystemExit("Both download links must use the latest DMG")
 

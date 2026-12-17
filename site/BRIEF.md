@@ -20,8 +20,8 @@ Three messages the owner wants on every option:
 
 ## Links
 
-- Download: https://github.com/kemuri/pen-driver/releases/latest  (label: "Download for Mac")
-- Source:   https://github.com/kemuri/pen-driver  (label mentions GitHub)
+- Download: https://github.com/kemuri/wdrive/releases/latest  (label: "Download for Mac")
+- Source:   https://github.com/kemuri/wdrive  (label mentions GitHub)
 - Requirements line: macOS 15 or later. Apple silicon and Intel. Free.
 
 ## True facts you can use (do not invent others)
