@@ -79,7 +79,7 @@ tree=$(
   done | git mktree
 )
 page_commit=$(git commit-tree "$tree" "${parent[@]}" -m "Publish wdrive $version from $commit")
-git push origin "$page_commit:refs/heads/gh-pages"
+git push origin "${page_commit}:refs/heads/gh-pages"
 if [[ "$pages" == false ]] && [[ "$(gh api "repos/$repo" --jq .has_pages)" == false ]]; then
   gh api "repos/$repo/pages" --method POST -f 'source[branch]=gh-pages' -f 'source[path]=/' --silent
 fi
