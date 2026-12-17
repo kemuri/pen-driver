@@ -257,7 +257,7 @@ struct TabletSurface: View {
     }
 
     /// The dot grid draws the pen as its own nearest dot.
-    private var showsGridCursor: Bool { DotStore.shared.tuning.gridCursor > 0 }
+    private var showsGridCursor: Bool { DotTuning.preview.gridCursor > 0 }
     /// The pen's dot is put under the pointer here (the dot grid finds the pointer itself).
     private var followsPointer: Bool { !showsGridCursor }
 
@@ -325,7 +325,7 @@ struct TabletSurface: View {
             guard let p = model.tabletPoint(forScreen: CGPoint(x: mouse.x, y: top - mouse.y)) else { return nil }
             return CGPoint(x: tablet.minX + p.x * tablet.width, y: tablet.minY + p.y * tablet.height)
         }
-        DotSurface(tuning: DotStore.shared.tuning, pen: pen, interactive: false, locate: locate,
+        DotSurface(tuning: DotTuning.preview, pen: pen, interactive: false, locate: locate,
                    followsPointerInside: true, cursor: cursor, hidesPointer: hidesPointer,
                    usesPenTilt: model.settings.output == .tablet,
                    onSpace: { DotsFullScreen.shared.show(model: model) })

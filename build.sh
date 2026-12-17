@@ -2,7 +2,6 @@
 # Builds "build/wdrive.app" and installs it to /Applications, the copy that runs (see
 # Scripts/install.sh).
 #   --release      universal (Apple silicon + Intel), Developer ID, hardened runtime: ready to notarize.
-#                  Built with WDRIVE_RELEASE, which leaves out the development-only dot tuning window.
 #   --no-install   leave it in build/
 set -euo pipefail
 cd "${0:A:h}"
@@ -17,7 +16,7 @@ for arg in "$@"; do
   esac
 done
 
-if (( RELEASE )); then FLAGS=(--arch arm64 --arch x86_64 -Xswiftc -DWDRIVE_RELEASE); else FLAGS=(--arch arm64); fi
+if (( RELEASE )); then FLAGS=(--arch arm64 --arch x86_64); else FLAGS=(--arch arm64); fi
 swift build -c release $FLAGS
 BIN="$(swift build -c release $FLAGS --show-bin-path)/wdrive"
 
@@ -29,6 +28,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 MINOS="$(vtool -show-build "$BIN" | awk '/minos/ {print $2; exit}')"
 vtool -set-build-version macos "$MINOS" "$(xcrun --show-sdk-version)" -replace -output "$APP/Contents/MacOS/wdrive" "$BIN"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+cp Resources/Contact.svg "$APP/Contents/Resources/"
 if (( RELEASE )); then
   swift Scripts/make-icon.swift "$APP/Contents/Resources/AppIcon.icns"
 else

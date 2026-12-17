@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.0.1",
+    "title": "A new menu bar icon",
+    "changes": [
+      "The menu bar now uses wdrive’s dotted icon. A slash shows when the pen is disabled.",
+      "To customize the full-screen dots, hover over the tablet preview, press Space and click the gear."
+    ]
+  },
+  {
     "version": "1.0",
     "title": "The first release of wdrive",
     "changes": [

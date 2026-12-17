@@ -82,7 +82,7 @@ private struct NoticeRow: View {
 
 // MARK: - General
 
-/// How wdrive starts and where it shows, and (in development builds) the dots' tuning.
+/// How wdrive starts and where it shows.
 struct GeneralGroup: View {
     @Bindable var model: AppModel
 
@@ -94,12 +94,6 @@ struct GeneralGroup: View {
                 SettingsDivider()
                 ToggleSettingRow(title: "Show in menu bar", detail: "Open wdrive again to show this window.",
                                  isOn: $model.settings.showMenuBarIcon)
-                #if !WDRIVE_RELEASE
-                SettingsDivider()
-                SettingRow(title: "Tune the dots") {
-                    Button("Open") { DotTuningWindow.shared.show() }.controlSize(.small)
-                }
-                #endif
             }
         }
     }

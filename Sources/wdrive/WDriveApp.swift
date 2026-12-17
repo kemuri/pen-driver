@@ -11,16 +11,13 @@ struct WDriveApp: App {
         let model = AppModel(preview: Snapshot.path != nil)
         _model = State(initialValue: model)
         SettingsWindow.shared.model = model
-        #if !WDRIVE_RELEASE
-        DotTuningWindow.shared.model = model
-        #endif
     }
 
     var body: some Scene {
         MenuBarExtra(isInserted: $model.settings.showMenuBarIcon) {
             MenuContent(model: model)
         } label: {
-            Image(systemName: model.settings.enabled ? "pencil.tip" : "pencil.slash")
+            Image(nsImage: model.settings.enabled ? MenuBarIcon.enabled : MenuBarIcon.disabled)
         }
     }
 }
@@ -167,9 +164,8 @@ enum AppWindows {
     }
 }
 
-/// `--snapshot <file.png> [--dots-panel | --tuning] [--width <points>]
-/// [--height <points>] [--dark]`: renders the settings window, the full-screen dots' panel or (in
-/// development builds) the dot tuning window with sample data and quits.
+/// `--snapshot <file.png> [--dots-panel] [--width <points>]
+/// [--height <points>] [--dark]`: renders the settings window or full-screen dots panel with sample data and quits.
 enum Snapshot {
     static var path: String? { argument("--snapshot") }
 
@@ -187,12 +183,6 @@ enum Snapshot {
             window = DotsFullScreen.shared.makePanel()
             size = window.frame.size
         }
-        #if !WDRIVE_RELEASE
-        if args.contains("--tuning") {
-            window = DotTuningWindow.shared.makeWindow()
-            size = NSSize(width: 340, height: 640)
-        }
-        #endif
         // The landscapes read the app's.
         NSApp.appearance = NSAppearance(named: args.contains("--dark") ? .darkAqua : .aqua)
         window.setFrameAutosaveName("")

@@ -4,7 +4,7 @@ import SwiftUI
 
 // MARK: - Tuning
 
-/// The dot grid, tuned live from the Dots window. Heights and lengths are in points.
+/// The dot grid, also used by the full-screen editor. Heights and lengths are in points.
 struct DotTuning: Equatable {
     var spacing = 7.0
     var dotSize = 1.1
@@ -125,18 +125,9 @@ extension DotTuning: Tunable {
     }()
 }
 
-@Observable
-final class DotStore {
-    static let shared = DotStore()
-
-    var tuning: DotTuning {
-        didSet { if tuning != oldValue { tuning.save(defaultsKey: Self.defaultsKey) } }
-    }
-    @ObservationIgnored private static let defaultsKey = "dots.v1"
-
-    init() {
-        tuning = DotTuning(defaultsKey: Self.defaultsKey)
-    }
+extension DotTuning {
+    /// Keep the preview appearance saved by earlier development builds.
+    static let preview = DotTuning(defaultsKey: "dots.v1")
 }
 
 // MARK: - Field
@@ -889,18 +880,6 @@ final class DotView: NSView, MTKViewDelegate {
         let progress = event.stage >= 2 ? 0.5 + 0.5 * Double(event.pressure) : 0.5 * Double(event.pressure)
         trackpadPressure = max(trackpadPressure ?? 0, 0.3 + 0.7 * progress)
     }
-
-    #if !WDRIVE_RELEASE
-    override func menu(for event: NSEvent) -> NSMenu? {
-        let menu = NSMenu()
-        let item = NSMenuItem(title: "Tune Dots…", action: #selector(openTuning), keyEquivalent: "")
-        item.target = self
-        menu.addItem(item)
-        return menu
-    }
-
-    @objc private func openTuning() { DotTuningWindow.shared.show() }
-    #endif
 
     /// The pointer anywhere on the displays, as macOS arranges them, mapped onto the view.
     private func pointerOnView() -> CGPoint? {

@@ -12,7 +12,7 @@ final class FullScreenDotStore {
     private static let scale = 2.0
     private static let defaultsKey = "dots.fullscreen.v1"
 
-    static var base: DotTuning { DotStore.shared.tuning.scaled(by: scale).clamped }
+    static var base: DotTuning { DotTuning.preview.scaled(by: scale).clamped }
     private static var isTuned: Bool { UserDefaults.standard.object(forKey: defaultsKey) != nil }
 
     var tuning: DotTuning {
@@ -30,11 +30,6 @@ final class FullScreenDotStore {
 
     init() {
         tuning = Self.isTuned ? DotTuning(defaultsKey: Self.defaultsKey) : Self.base
-    }
-
-    /// Catches up with the preview, if this hasn't been tuned.
-    func refresh() {
-        if !Self.isTuned { tuning = Self.base }
     }
 }
 
@@ -64,7 +59,6 @@ final class FullScreenDotStore {
     func show(model: AppModel) {
         guard !isShown else { return }
         let store = FullScreenDotStore.shared
-        store.refresh()
         let tuning = store.tuning
         let mouse = NSEvent.mouseLocation
         for screen in NSScreen.screens {
