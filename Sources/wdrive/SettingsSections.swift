@@ -7,19 +7,18 @@ struct TabletStatus: View {
     let model: AppModel
 
     var body: some View {
-        let s = status
-        StatusPill(text: s.text, symbol: s.symbol, color: s.color)
-    }
-
-    private var status: (text: String, symbol: String, color: Color) {
-        let attention = (text: "Needs attention", symbol: "exclamationmark.triangle.fill", color: Color.orange)
+        let attention = StatusPill(text: "Needs attention", symbol: "exclamationmark.triangle.fill", color: .orange)
         if !model.otherDriverPIDs.isEmpty || !model.inputMonitoringGranted || !model.accessibilityGranted { return attention }
-        guard let tablet = model.tablet else { return ("No tablet connected", "exclamationmark.triangle.fill", .yellow) }
+        guard let tablet = model.tablet else {
+            return StatusPill(text: "No tablet connected", symbol: "exclamationmark.triangle.fill", color: Theme.action, background: Theme.accent)
+        }
+        let paused = StatusPill(text: "\(tablet.name) paused", symbol: "pause.circle.fill", color: Theme.secondary)
         switch tablet.status {
         case .active:
-            return model.settings.enabled ? ("\(tablet.name) connected", "checkmark.circle.fill", .green)
-                                          : ("\(tablet.name) paused", "pause.circle.fill", .secondary)
-        case .disabled: return ("\(tablet.name) paused", "pause.circle.fill", .secondary)
+            guard model.settings.enabled else { return paused }
+            return StatusPill(text: "\(tablet.name) connected", symbol: "checkmark.circle.fill",
+                              color: Color(nsColor: Palette.connected), background: .green)
+        case .disabled: return paused
         case .needsPermission, .failed: return attention
         }
     }
@@ -203,6 +202,7 @@ struct PenSection: View {
                         ForEach(PenOutput.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)
+                    .tint(Theme.selection)
                     .labelsHidden()
                     .controlSize(.small)
                     .fixedSize()
@@ -297,7 +297,7 @@ struct Chip: View {
     var body: some View {
         Text(title)
             .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(active ? SettingsLayout.paper : Color.secondary)
+            .foregroundStyle(active ? Color.black : Theme.secondary)
             .frame(maxWidth: .infinity)
             .frame(height: 20)
             .background(Capsule().fill(active ? Theme.accent : Color.primary.opacity(0.08)))

@@ -1,13 +1,13 @@
 import AppKit
 
-/// Warm ink on near-black at night and on warm white by day, following the system's appearance,
-/// yellow where the pointer reaches. The dots read these as they draw; views get the adaptive ones.
+/// Carbon follows the system appearance. Metal reads the current colors as it draws,
+/// while AppKit and SwiftUI resolve adaptive colors for each view.
 enum Palette {
     private static func color(_ rgb: UInt32) -> NSColor {
         NSColor(srgbRed: CGFloat(rgb >> 16 & 0xFF) / 255, green: CGFloat(rgb >> 8 & 0xFF) / 255, blue: CGFloat(rgb & 0xFF) / 255, alpha: 1)
     }
-    private static let nightPaper = color(0x0F0C07), nightInk = color(0xDCD8D2), nightAccent = color(0xFFCD28)
-    private static let dayPaper = color(0xF5F2EC), dayInk = color(0x26221C), dayAccent = color(0xE39A00)
+    private static let nightPaper = color(0x090909), nightInk = color(0xE9E9E9), nightAccent = color(0xFFCD28)
+    private static let dayPaper = color(0xF2F2F2), dayInk = color(0x1B1B1B), dayAccent = color(0xE59E00)
 
     static var isDay: Bool { NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .aqua }
     static var paper: NSColor { isDay ? dayPaper : nightPaper }
@@ -20,6 +20,15 @@ enum Palette {
     static let adaptivePaper = adaptive(night: nightPaper, day: dayPaper)
     static let adaptiveInk = adaptive(night: nightInk, day: dayInk)
     static let adaptiveAccent = adaptive(night: nightAccent, day: dayAccent)
+    // Small menu values need a darker amber on the light groups.
+    static let action = adaptive(night: nightAccent, day: color(0x855300))
+    static let group = adaptive(night: color(0x181818), day: color(0xE7E7E7))
+    static let secondary = adaptive(night: color(0xACACAC), day: color(0x5E5E5E))
+    // macOS draws white text on the selected segment in both appearances.
+    static let selection = adaptive(night: color(0x474747), day: color(0x5E5E5E))
+    static let connected = adaptive(night: color(0x43DC70), day: color(0x176832))
+    // Blended at 80% over the grid so dots stay visible outside the mapped displays.
+    static let tabletOverlay = adaptive(night: color(0x282828), day: color(0xD9D9D9))
 }
 
 extension NSWindow {

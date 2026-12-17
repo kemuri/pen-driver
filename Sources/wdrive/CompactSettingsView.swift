@@ -49,7 +49,6 @@ struct CompactSettingsView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .focusEffectDisabled()
-        .tint(Theme.accent)
         .background(SettingsLayout.paper)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .ignoresSafeArea()
@@ -132,7 +131,7 @@ private struct Wordmark: View {
         let r2 = Text("R").font(.system(size: size, weight: .thin))
         Text("\(w)\(d)\(r)\(i)\(v)\(e)\(r2)")
             .foregroundStyle(Color(nsColor: Palette.adaptiveInk))
-            .opacity(0.2)
+            .opacity(0.29)
             .lineLimit(1)
             .fixedSize()
             .accessibilityLabel("wdrive")
@@ -151,6 +150,7 @@ private struct CompactMappingGroup: View {
                     ForEach(AreaMode.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                .tint(Theme.selection)
                 .labelsHidden()
                 .controlSize(.small)
                 .fixedSize()

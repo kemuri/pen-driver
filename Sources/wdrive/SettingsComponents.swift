@@ -16,9 +16,10 @@ enum SettingsLayout {
 }
 
 enum Theme {
-    static let groupBackground = Color(nsColor: NSColor(name: nil) { appearance in
-        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .white.withAlphaComponent(0.045) : .black.withAlphaComponent(0.03)
-    })
+    static let groupBackground = Color(nsColor: Palette.group)
+    static let secondary = Color(nsColor: Palette.secondary)
+    static let selection = Color(nsColor: Palette.selection)
+    static let action = Color(nsColor: Palette.action)
     static let separator = Color(nsColor: .separatorColor)
     /// The palette's yellow, for controls and live marks in place of the system accent.
     static let accent = Color(nsColor: Palette.adaptiveAccent)
@@ -33,14 +34,14 @@ extension Text {
 
     func settingsDetailStyle() -> some View {
         font(.system(size: 11, weight: .medium))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.secondary)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     func settingsValueStyle() -> some View {
         font(.system(size: 11, design: .monospaced))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.secondary)
     }
 }
 
@@ -58,7 +59,7 @@ struct SettingsSection<Content: View>: View {
             if let title {
                 Text(title)
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.secondary)
                     .frame(height: 14)
                     .padding(.leading, 8)
                     .padding(.top, 8)
@@ -126,6 +127,7 @@ struct ToggleSettingRow: View {
         SettingRow(title: title, detail: detail, height: 46) {
             Toggle(title, isOn: $isOn)
                 .toggleStyle(.switch)
+                .tint(Theme.accent)
                 .labelsHidden()
                 .controlSize(.mini)
         }
@@ -144,6 +146,7 @@ struct PickerSettingRow<Value: Hashable, Options: View>: View {
                 .pickerStyle(.menu)
                 // Without a bezel: a tinted one draws its text white, unreadable on a light background.
                 .buttonStyle(.borderless)
+                .tint(Theme.action)
                 .controlSize(.small)
                 .fixedSize()
         }
@@ -158,7 +161,7 @@ struct InfoSettingRow: View {
         SettingRow(title: title, height: 36) {
             Text(value)
                 .font(.system(size: 12))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.secondary)
                 .lineLimit(1)
         }
     }
@@ -185,6 +188,7 @@ struct SliderSettingRow: View {
             HStack(spacing: 7) {
                 if let lowSymbol { Image(systemName: lowSymbol).sliderEndStyle() }
                 slider
+                    .tint(Theme.accent)
                     .labelsHidden()
                     .controlSize(.small)
                     .frame(height: 30)
@@ -208,7 +212,7 @@ private extension Image {
     func sliderEndStyle() -> some View {
         font(.system(size: 10, weight: .semibold))
             .symbolRenderingMode(.hierarchical)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.secondary)
             .frame(width: 12, height: 24)
     }
 }
@@ -218,6 +222,7 @@ struct StatusPill: View {
     let text: String
     let symbol: String
     let color: Color
+    var background: Color? = nil
 
     var body: some View {
         HStack(spacing: 4) {
@@ -228,25 +233,9 @@ struct StatusPill: View {
         .foregroundStyle(color)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(8)
-        .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background((background ?? color).opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .accessibilityElement(children: .combine)
     }
-}
-
-// MARK: - Window
-
-/// The system window material picks up the wallpaper tint like System Settings does;
-/// a flat window background colour would not.
-struct WindowMaterialBackground: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.material = .windowBackground
-        view.blendingMode = .behindWindow
-        view.state = .followsWindowActiveState
-        return view
-    }
-
-    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
 }
 
 // MARK: - Scrolling

@@ -1,0 +1,830 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wdrive · A Mac driver for your pen tablet</title>
+<meta name="description" content="A fast, open source pen tablet driver for macOS. Map displays, adjust tip feel and draw with pressure and tilt.">
+<meta name="theme-color" content="#090909">
+<script>
+try {
+  if (localStorage.getItem('wdrive-theme') === 'light') document.documentElement.dataset.theme = 'light';
+} catch {}
+</script>
+<style>
+  :root {
+    color-scheme: dark;
+    --paper: #090909;
+    --ink: #e9e9e9;
+    --quiet: #acacac;
+    --pen: #ffcd28;
+    --line: #353535;
+    --soft: #181818;
+    --selection: #474747;
+    --overlay: #282828;
+    --action: var(--pen);
+    --edge: clamp(22px, 5vw, 80px);
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --paper: #f2f2f2;
+    --ink: #1b1b1b;
+    --quiet: #5e5e5e;
+    --pen: #e59e00;
+    --line: #d2d2d2;
+    --soft: #e7e7e7;
+    --selection: #5e5e5e;
+    --overlay: #d9d9d9;
+    --action: #855300;
+  }
+  * { box-sizing: border-box }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    margin: 0;
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Helvetica Neue", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, p, figure { margin: 0 }
+  h1, h2 { text-wrap: balance }
+  p { color: var(--quiet); text-wrap: pretty }
+  a, button { color: inherit; font: inherit; cursor: pointer; touch-action: manipulation }
+  a { text-decoration: none }
+  button { background: none; border: 0; padding: 0 }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 5px }
+  svg { width: 20px; height: 20px; flex: none }
+  header, nav, .brand, .github, .download, .round { display: flex; align-items: center }
+  header { justify-content: space-between; padding-block: clamp(10px, 1.8svh, 22px) }
+  nav { gap: 6px }
+  .brand { font-size: 24px; font-weight: 680; letter-spacing: -.065em; gap: 9px }
+  .brand img { background: white; padding: 5.4px; border-radius: 22.5%; display: block }
+  :root[data-theme="light"] .brand img { filter: invert(1) }
+  .github svg { width: 21px; height: 21px }
+  .requirements a:hover { text-decoration: underline; text-underline-offset: .22em }
+  .round { justify-content: center; width: 42px; height: 42px; border-radius: 50% }
+  .round:hover { background: var(--soft) }
+  #theme { margin-right: -11px }
+  :root[data-theme="light"] .sun, :root[data-theme="dark"] .moon { display: none }
+  .download {
+    display: inline-flex; gap: 10px; padding: 0 23px; min-height: 50px;
+    background: var(--pen); color: #1b1b1b; border-radius: 30px;
+    font-size: 16px; font-weight: 590; letter-spacing: -.018em;
+  }
+  .download:hover { filter: brightness(1.09) }
+  .download:active { transform: translateY(1px) }
+  /* A native cursor stays under the pointer while the drawing plane rotates. */
+  canvas {
+    display: block; touch-action: pan-y;
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Ccircle cx='6' cy='6' r='5' fill='%23ffcd28'/%3E%3C/svg%3E") 6 6, crosshair;
+  }
+  :root[data-theme="light"] canvas {
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Ccircle cx='6' cy='6' r='5' fill='%23e59e00'/%3E%3C/svg%3E") 6 6, crosshair;
+  }
+  .hero {
+    position: relative; isolation: isolate; overflow: hidden;
+    display: grid; grid-template-rows: auto 1fr auto;
+    height: 60vh; height: 60svh; min-height: 400px;
+  }
+  header, .intro {
+    padding-inline: var(--edge);
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--paper) 64%, transparent), transparent);
+    text-shadow: 0 0 6px var(--paper), 0 0 12px var(--paper);
+  }
+  header { pointer-events: none }
+  header a, header button { pointer-events: auto }
+  .intro { cursor: default }
+  figure { position: absolute; inset: 0; z-index: -1 }
+  /* Extra rows beyond the trim keep the far corners full during the tilt. */
+  canvas {
+    position: absolute; width: 124%; height: 140%; top: -20%; left: -12%;
+    user-select: none; -webkit-user-select: none;
+  }
+  figure {
+    mask-image: linear-gradient(to bottom, #000 43%, rgb(0 0 0 / .95) 53%, rgb(0 0 0 / .64) 68%, rgb(0 0 0 / .19) 85%, transparent 100%);
+  }
+  .intro {
+    grid-row: 3; display: flex; align-items: center;
+    justify-content: space-between; gap: 20px; padding-block: 12px clamp(32px, 5.4svh, 64px);
+  }
+  h1 { font-size: clamp(36px, 4.65vw, 76px); line-height: 1.02; font-weight: 570; letter-spacing: -.044em; max-width: 23ch }
+  .download { flex: none }
+  main, footer { width: min(1080px, 100% - 2 * var(--edge)); margin-inline: auto }
+  .download { background: var(--ink); color: var(--paper); border-radius: 12px }
+
+  /* Interactive excerpts from the settings window. */
+  .legend, .legend span { display: flex; align-items: center }
+  .legend { flex-wrap: wrap; gap: 6px 14px; margin: 18px 0 10px; font-size: 13px; font-weight: 500 }
+  .legend span { gap: 6px }
+  .legend span::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--pen) }
+  .legend span + span::before { background: var(--quiet) }
+  .legend small { margin-left: auto; color: var(--quiet); font-size: 12px; font-weight: 400 }
+  .profile { margin: 0; font-variant-numeric: tabular-nums }
+  .profile dt { margin: 15px 0 3px; font-weight: 550 }
+  .profile dd {
+    display: grid; grid-template-columns: 1fr 6em; align-items: center;
+    margin: 0; line-height: 1.65; text-align: right; font-size: 13px;
+  }
+  .profile dd::before {
+    content: ''; height: 6px; border-radius: 3px;
+    width: calc(100% * var(--value) / var(--max)); background: var(--pen);
+  }
+  .profile dd + dd { color: var(--quiet) }
+  .profile dd + dd::before { background: var(--quiet) }
+  /* The striped segment spans the range of reported CPU use. */
+  .profile dd.range::before {
+    background: linear-gradient(to right, var(--quiet) 10%, transparent 10%),
+      repeating-linear-gradient(115deg, var(--quiet) 0 2px, var(--control) 2px 4px);
+  }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+  .showcase article { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .copy, .example { display: flex; flex-direction: column; justify-content: center; padding: clamp(44px, 5vw, 72px) 9% }
+  .showcase article:nth-child(even) .example { order: -1 }
+  .copy h2 { font-size: clamp(34px, 3.5vw, 46px); line-height: 1.06; letter-spacing: -.047em; font-weight: 610 }
+  .copy p { margin-top: 20px; font-size: clamp(16px, 1.38vw, 18px); line-height: 1.52; letter-spacing: -.01em; max-width: 39ch }
+  .example { align-items: center }
+  .panel {
+    --control: color-mix(in srgb, var(--ink) 7%, transparent);
+    background: var(--soft);
+    border: 1px solid var(--control); border-radius: 18px;
+    box-shadow: 0 16px 36px #0001, 0 4px 10px #0001;
+    width: min(100%, 360px); padding: 8px 20px; font-size: 15px; letter-spacing: -.016em;
+  }
+  .setting { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 57px; font-weight: 550 }
+  .setting + .setting { border-top: 1px solid var(--line) }
+  .segments { display: flex; border-radius: 9px; padding: 3px; background: var(--control) }
+  .segments button, .setting select { line-height: 1.3; font-family: inherit; font-size: 14px; font-weight: 450; color: var(--quiet); padding: 5px 12px; border-radius: 7px }
+  .segments [aria-pressed=true] { background: var(--selection); box-shadow: 0 1px 3px #0002; color: white; font-weight: 550 }
+  .segments button[aria-pressed=false]:hover { color: var(--ink) }
+  .setting select {
+    cursor: pointer; border: 0; border-right: 9px solid transparent; padding: 6px 0 6px 9px;
+    color: var(--action); background: var(--control); height: 32px; margin: 0;
+  }
+  .setting select.action { width: 124px }
+  .setting select:hover, .segments button[aria-pressed=false]:hover { background-color: color-mix(in srgb, var(--ink) 12%, transparent) }
+  #left-handed { appearance: none; width: 36px; height: 22px; background: var(--quiet); margin: 0; border-radius: 14px; padding: 3px; cursor: pointer }
+  #left-handed::before { content: ''; display: block; width: 16px; height: 16px; background: var(--paper); border-radius: 50% }
+  #left-handed:checked { background: var(--pen) }
+  #left-handed:checked::before { transform: translateX(14px) }
+
+  #surface {
+    position: relative; margin-top: 11px; aspect-ratio: 1.88; background: var(--overlay);
+    border-radius: 10px; cursor: crosshair; display: grid; place-items: center; overflow: hidden;
+  }
+  #area { width: 94%; height: 54%; display: flex; position: relative; gap: 3px }
+  #area > div { background: var(--paper); border-radius: 7px; flex: 1 }
+  #area > div:first-child { flex: 1.185 }
+  #area > div[hidden] { display: none }
+  #surface::after {
+    content: ''; position: absolute; inset: 0;
+    background: radial-gradient(circle, var(--ink) .8px, transparent 1px) center / 6px 6px,
+                radial-gradient(circle, var(--ink) 1.5px, transparent 1.7px) center / 30px 30px;
+    opacity: .22;
+  }
+  #area i { position: absolute; width: 9px; height: 9px; left: 32%; top: 57%; background: var(--pen); border-radius: 50%; transform: translate(-50%, -50%); z-index: 1 }
+  #surface.single #area { width: 86%; height: 91% }
+  #surface.second #area { width: 74%; height: 92% }
+  #surface.fill #area { width: calc(100% - 12px); height: calc(100% - 12px) }
+
+  /* Secondary features */
+  .details {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    padding: clamp(56px, 6vw, 88px) 4.5%;
+    gap: clamp(44px, 5vw, 72px) 7%;
+  }
+  .details h3 { margin: 16px 0 8px; font-size: clamp(20px, 1.7vw, 24px); font-weight: 590; line-height: 1.16; letter-spacing: -.036em }
+  .details p { font-size: 15px; line-height: 1.5; letter-spacing: -.008em }
+  .details svg {
+    display: block; width: 26px; height: 26px; color: var(--ink);
+    fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round;
+  }
+  @media(prefers-reduced-motion: no-preference) {
+    #area { transition: height .32s ease, width .32s ease }
+    #left-handed::before { transition: transform .18s ease }
+  }
+  @media(max-width: 900px) {
+    .example { padding-inline: 5% }
+    .panel { padding-inline: 14px }
+    .copy { padding-inline: 7% }
+    .details { grid-template-columns: repeat(2, 1fr) }
+  }
+  @media(max-width: 760px) {
+    .showcase article { display: block; padding-block: 42px }
+    .copy, .example { padding: 0; max-width: 400px; margin-inline: auto }
+    .example { margin-top: 26px }
+    .copy p { margin-top: 14px }
+    .panel { width: 100% }
+  }
+  @media(max-width: 560px) {
+    .details { grid-template-columns: 1fr; gap: 38px; padding: 48px 0 }
+    .details article {
+      display: grid; grid-template-columns: 26px 1fr; column-gap: 18px;
+    }
+    .details h3 { margin: 0 0 7px }
+    .details svg { grid-row: 1 / 3; width: 23px; height: 23px }
+    .details p { grid-column: 2 }
+    .setting { font-size: 14px }
+    .segments button { padding-inline: 9px }
+  }
+  footer { margin-block: 38px 60px; display: flex; align-items: center; gap: 30px }
+  .requirements { margin-right: auto; font-size: 14px }
+  .requirements a { display: inline-block; color: var(--action); margin-top: 4px; font-size: 13px; font-weight: 500 }
+  .requirements strong { display: block; color: var(--ink); font-size: 16px; font-weight: 550; letter-spacing: -.02em }
+  .follow { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 15px; font-weight: 500 }
+  .follow b { color: var(--action); font-weight: 550 }
+  .follow svg { width: 15px; height: 15px; color: var(--quiet) }
+  .follow:hover b, .follow:focus-visible b { text-decoration: underline; text-underline-offset: .22em }
+  footer .download { color: #1b1b1b; background: #fff; box-shadow: 0 1px 4px #0001, 0 0 0 1px #0001 }
+  footer .download:hover { background: #e9e9e9; filter: none }
+  @media(max-width: 760px) {
+    footer { flex-direction: column; gap: 14px; margin-block: 24px 36px }
+    .requirements { margin-right: 0; text-align: center }
+  }
+  @media(max-width: 640px) {
+    header { padding-block: 13px }
+    .intro { flex-direction: column; text-align: center; padding-block: 12px 38px; gap: 16px }
+    h1 { font-size: clamp(27px, 8.35vw, 41px) }
+  }
+  @media(max-height: 540px) and (min-width: 520px) {
+    .hero { min-height: 304px }
+    header, .intro { padding-block: 6px }
+    .intro { flex-direction: row; text-align: left; padding-bottom: 20px }
+    h1 { font-size: clamp(23px, 3.65vw, 35px) }
+    .intro .download { font-size: 14px; min-height: 40px; padding-inline: 14px }
+    .intro .download svg { display: none }
+  }
+</style>
+</head>
+<body>
+<div class="hero">
+<header><a class="brand" href="./index.html"><img src="../../../Resources/Contact.svg" width="36" height="36" alt="">wdrive</a><nav><a class="github round" href="https://github.com/kemuri/pen-driver" aria-label="wdrive on GitHub">
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
+  </a><button id="theme" class="round" aria-label="Light mode"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4.3"/><path d="M12 1v2.5m0 17V23M1 12h2.5m17 0H23M4.2 4.2 6 6m12 12 1.8 1.8m-15.6 0L6 18M18 6l1.8-1.8"/></svg><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.9 14.3A9.2 9.2 0 0 1 9.7 3.1a9.2 9.2 0 1 0 11.2 11.2Z"/></svg></button></nav></header>
+  <figure>
+    <canvas aria-label="A pen writes hello in dots. Draw on the grid to try it."></canvas>
+  </figure>
+  <div class="intro">
+    <h1>A fast, open source pen&nbsp;tablet driver for Mac.</h1>
+    <a class="download" href="https://github.com/kemuri/pen-driver/releases/latest/download/wdrive.dmg"><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>Download for Mac</a>
+  </div>
+</div>
+<main>
+  <section class="showcase" aria-label="Performance and settings">
+    <article>
+      <div class="copy">
+        <h2>Optimized for speed.</h2>
+        <p>One real-time thread reads your pen and moves the pointer. There’s no queue between the two, even when your Mac is busy.</p>
+      </div>
+      <div class="example">
+        <div class="panel">
+          <!-- Universal driver app bundles, wdrive 1.0 and Wacom 6.4.15-2.
+               wdrive runtime is the average of 60 samples on an M2 Pro.
+               Wacom figures are historical estimates for the main driver only.
+               CPU: https://www.reddit.com/r/wacom/comments/1eo4mo7/
+                    https://www.reddit.com/r/wacom/comments/1wrj6f7/
+               Memory: https://www.insanelymac.com/forum/topic/335232-sleep-issues-sometimes-freezes-sometimes-reboots/ -->
+          <dl class="profile" aria-label="Mac driver comparison">
+            <div style="--max:100">
+              <dt>App size</dt>
+              <dd style="--value:3.72"><span><span class="sr-only">wdrive </span>3.72 MB</span></dd>
+              <dd style="--value:98.68"><span><span class="sr-only">Wacom </span>98.68 MB</span></dd>
+            </div>
+            <div style="--max:10">
+              <dt>CPU</dt>
+              <dd style="--value:5.1"><span><span class="sr-only">wdrive </span>5.1%</span></dd>
+              <dd class="range" style="--value:10" title="Estimated from older Mac reports"><span><span class="sr-only">Wacom estimate </span>≈1–10%</span></dd>
+            </div>
+            <div style="--max:80">
+              <dt>Memory</dt>
+              <dd style="--value:53"><span><span class="sr-only">wdrive </span>53 MB</span></dd>
+              <dd style="--value:80" title="Estimated from a 2018 Intel system log"><span><span class="sr-only">Wacom estimate </span>≈80 MB</span></dd>
+            </div>
+          </dl>
+          <div class="legend">
+            <span>wdrive</span><span>Wacom</span>
+            <small>Lower is better</small>
+          </div>
+        </div>
+      </div>
+    </article>
+    <article>
+      <div class="copy">
+        <h2>Every button,<br>your way.</h2>
+        <p>Give each pen button and the eraser its own action. Put Back on the upper button to browse one-handed.</p>
+      </div>
+      <div class="example">
+        <div class="panel" role="group" aria-label="Button assignment preview">
+          <label class="setting">Upper button
+            <select class="action"><option>Right click</option></select>
+          </label>
+          <label class="setting">Lower button
+            <select class="action"><option>Middle click</option></select>
+          </label>
+          <label class="setting">Eraser
+            <select class="action"><option>Back</option></select>
+          </label>
+          <label class="setting">Left-handed
+            <input type="checkbox" role="switch" id="left-handed">
+          </label>
+        </div>
+      </div>
+    </article>
+    <article>
+      <div class="copy">
+        <h2>One display<br>or all of them.</h2>
+        <p>Map your tablet to one screen or span your whole setup. Match the screens’ proportions to keep circles round, or use the full tablet.</p>
+      </div>
+      <div class="example">
+        <div class="panel" role="group" aria-label="Display mapping preview">
+          <div id="surface" role="img" aria-label="Two displays mapped across the tablet">
+            <div id="area"><div></div><div></div><i></i></div>
+          </div>
+          <label class="setting">Map to
+            <select id="display">
+              <option value="main">Main display</option>
+              <option value="second">Second display</option>
+              <option value="all" selected>All displays</option>
+            </select>
+          </label>
+          <div class="setting">Proportions
+            <div class="segments" role="group" aria-label="Proportions" id="fit">
+              <button aria-pressed="true">Displays</button>
+              <button aria-pressed="false">Fill</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </article>
+  </section>
+
+  <section class="details" aria-label="More features">
+    <article>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 10.5V5a2 2 0 0 1 4 0v7l1.5-1a2 2 0 0 1 1.6-.25l3.5 1a2 2 0 0 1 1.4 2.2l-.8 5a2.5 2.5 0 0 1-2.5 2.05h-6a3 3 0 0 1-2.2-1l-5-5.5a1.8 1.8 0 0 1 2.5-2.5l2 1.5v-3"/><path d="M5 8a6 6 0 1 1 11-1"/></svg>
+      <h3>Taps stay taps.</h3>
+      <p>Set how far the tip can wobble before a click becomes a drag, from 0 to 0.6 mm.</p>
+    </article>
+    <article>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 3v18M3 12h12m-5-5 5 5-5 5"/></svg>
+      <h3>Steady at the edges.</h3>
+      <p>The pointer rests at the screen edge so you can reach a hidden Dock or a hot corner.</p>
+    </article>
+    <article>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9H6a3 3 0 1 1 3-3v12a3 3 0 1 1-3-3h12a3 3 0 1 1-3 3V6a3 3 0 1 1 3 3H9Z"/></svg>
+      <h3>Modifier keys.</h3>
+      <p>Command-click, Shift-click and Option-drag work with your pen just as they do with a mouse.</p>
+    </article>
+    <article>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 6v12M4 3h12l-2-2M20 21H8l2 2"/></svg>
+      <h3>Flip the tablet.</h3>
+      <p>Turn the tablet 180° and switch on left-handed mode to keep the buttons within reach.</p>
+    </article>
+    <article>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 9h20M16 6.5h2"/></svg>
+      <h3>In the menu bar.</h3>
+      <p>Open one small window to adjust your pen. Hide the menu bar icon once you’re set.</p>
+    </article>
+    <article>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>
+      <h3>No telemetry.</h3>
+      <p>Your pen data stays on your Mac. There’s no account to create and no usage tracking.</p>
+    </article>
+  </section>
+</main>
+<footer>
+  <p class="requirements"><strong>Free for macOS 15 or later.</strong>Apple silicon and Intel.<br>
+    <a href="./release-notes.html">v1.0 · Release notes</a>
+  </p>
+  <a class="follow" href="https://x.com/k3muri" rel="me">
+    <span>Follow <b>@k3muri</b> on X</span>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>
+  </a>
+  <a class="download" href="https://github.com/kemuri/pen-driver/releases/latest/download/wdrive.dmg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>Download for Mac</a>
+</footer>
+<script>
+const root = document.documentElement;
+const theme = document.querySelector('#theme');
+const canvas = document.querySelector('canvas');
+const hero = document.querySelector('.hero');
+const ctx = canvas.getContext('2d');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+let w, h, inkColor, visible = false, frame = 0, last = 0;
+let elapsed = 0, down = false;
+let x = .5, y = .5, pressure = 0;
+let originY, letterScale, dirty = true;
+
+// The canvas is the ground plane. Lift each ink dot above it, then intersect
+// the camera ray with the plane so CSS can apply the same tilt to the whole field.
+let relief = 0, target = 0, cameraZ = 1, cameraY = 0;
+let inkBounds, reproject = false;
+function updateTarget() {
+  const progress = reduced.matches ? 0 : clamp(scrollY / (hero.clientHeight * .88));
+  target = 1 - (1 - progress) ** 2.6;
+  if (target !== relief) requestDraw();
+}
+function tilt(amount) {
+  relief = amount;
+  const angle = 49 * relief * Math.PI / 180;
+  const distance = hero.clientHeight * 1.4;
+  cameraZ = distance * Math.cos(angle);
+  cameraY = h / 2 + distance * Math.sin(angle);
+  canvas.style.transform = angle ? `perspective(${distance}px) rotateX(${angle}rad)` : 'none';
+  reproject = true;
+}
+window.addEventListener('scroll', updateTarget, {passive: true});
+
+function applyTheme() {
+  const light = root.dataset.theme === 'light';
+  theme.setAttribute('aria-pressed', light);
+  const css = getComputedStyle(root);
+  inkColor = css.getPropertyValue('--ink').trim();
+  document.querySelector('meta[name=theme-color]').content = css.getPropertyValue('--paper').trim();
+  dirty = true;
+  requestDraw();
+}
+theme.onclick = () => {
+  root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
+  try { localStorage.setItem('wdrive-theme', root.dataset.theme); } catch {}
+  applyTheme();
+};
+
+function dot(px, py, radius, alpha) {
+  if (alpha < .012 || radius <= 0) return;
+  ctx.fillStyle = inkColor;
+  ctx.globalAlpha = Math.min(1, alpha);
+  ctx.beginPath();
+  ctx.arc(px, py, radius, 0, Math.PI * 2);
+  ctx.fill();
+}
+const clamp = n => Math.max(0, Math.min(1, n));
+function requestDraw() {
+  if (!frame && visible && !document.hidden) frame = requestAnimationFrame(draw);
+}
+function draw(now) {
+  frame = 0;
+  if (!visible || document.hidden) return;
+  const dt = last ? Math.min(50, now - last) : 16;
+  last = now;
+  elapsed += dt;
+  // Ease toward the scroll position even after trackpad or wheel input ends.
+  if (target !== relief) {
+    const delta = target - relief;
+    tilt(reduced.matches || Math.abs(delta) < .001 ? target
+      : relief + delta * (1 - Math.exp(-dt / 85)));
+  }
+  const moving = paint();
+  if (moving || target !== relief) requestDraw();
+  else last = 0;
+}
+function point(e) {
+  pressure = e.pointerType === 'pen' ? e.pressure : 1;
+  // Place the top of a new ridge under the pen even on a tilted tablet.
+  const ratio = ridgeHeight(.7 + pressure * 1.1) * spacing * relief / cameraZ;
+  x = clamp((e.offsetX + (w / 2 - e.offsetX) * ratio) / w);
+  y = clamp((e.offsetY + (cameraY - e.offsetY) * ratio) / h);
+  requestDraw();
+}
+let touchStart;
+canvas.onpointerdown = e => {
+  if (!e.isPrimary || e.button !== 0) return;
+  if (e.pointerType === 'touch') {
+    // Let a vertical swipe scroll without erasing the greeting.
+    touchStart = [e.clientX, e.clientY];
+    return;
+  }
+  canvas.setPointerCapture(e.pointerId);
+  down = true;
+  point(e);
+  beginStroke();
+};
+canvas.onpointermove = e => {
+  if (!e.isPrimary) return;
+  if (e.pointerType === 'touch' && !down) {
+    if (!touchStart) return;
+    const dx = Math.abs(e.clientX - touchStart[0]);
+    const dy = Math.abs(e.clientY - touchStart[1]);
+    if (dy > 8 && dy > dx) touchStart = null;
+    if (!touchStart || dx < 8) return;
+    down = true;
+    point(e);
+    beginStroke();
+  } else if (down) {
+    point(e);
+    mark();
+  }
+};
+canvas.onpointerup = canvas.onpointercancel = e => {
+  if (!e.isPrimary) return;
+  down = false;
+  touchStart = null;
+  pressure = 0;
+};
+
+function resize() {
+  const scale = Math.min(devicePixelRatio, 2);
+  w = canvas.clientWidth;
+  h = canvas.clientHeight;
+  canvas.width = w * scale;
+  canvas.height = h * scale;
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  const top = document.querySelector('header').offsetHeight;
+  const bottom = document.querySelector('.intro').offsetTop;
+  const room = bottom - top;
+  letterScale = Math.min(hero.clientWidth * .83 / greeting.width,
+    room * .79 / Math.max(greeting.height, 175));
+  // Ascenders leave most of the ink below the geometric center.
+  const center = top + room * .45;
+  originY = center - canvas.offsetTop;
+  dirty = true;
+  updateTarget();
+  tilt(target);
+  prepare();
+  requestDraw();
+}
+const layout = new ResizeObserver(resize);
+layout.observe(canvas);
+layout.observe(document.querySelector('.intro'));
+new IntersectionObserver(([entry]) => {
+  visible = entry.isIntersecting;
+  last = 0;
+  requestDraw();
+}).observe(hero);
+document.addEventListener('visibilitychange', () => { last = 0; requestDraw(); });
+reduced.addEventListener('change', () => { dirty = true; updateTarget(); requestDraw(); });
+applyTheme();
+
+// The browser's primary language selects a greeting. Regional variants share
+// the same handwriting and an unknown language keeps the original hello.
+const greetings = {
+  en: 'hello', hu: 'szia', pt: 'olá', es: 'hola', it: 'ciao', fr: 'salut',
+  de: 'hallo', nl: 'hoi', da: 'hej', sv: 'hej', nb: 'hei', nn: 'hei',
+  no: 'hei', fi: 'moi', cs: 'ahoj', sk: 'ahoj', ro: 'salut', id: 'halo',
+  pl: 'cześć', tr: 'merhaba', hr: 'bok', et: 'tere', ca: 'hola'
+};
+const hello = `M 28 207
+  C 116 171 207 10 151 34 C 116 50 86 178 63 237
+  C 81 194 147 122 138 166 C 132 195 102 241 140 229
+  C 184 214 277 129 225 145 C 180 159 154 265 234 213
+  C 311 164 377 5 331 30 C 288 54 228 284 309 217
+  C 372 166 457 7 406 28 C 373 42 307 271 382 217
+  C 415 194 427 156 457 144 C 405 146 378 244 425 230
+  C 468 218 491 128 451 146 C 428 158 476 216 566 154`;
+
+// A letter starts at (0, 190) and hands the pen to the next at (advance, 190).
+// Dots, accents and crossbars are separate strokes, drawn after the word.
+const letters = {
+  a: [113, 'C22 159 56 119 74 157 C42 103 -1 231 25 230 C51 229 71 162 78 145 C64 180 38 282 113 190'],
+  b: [94, 'C30 152 125 -5 72 26 C36 48 -3 226 27 230 C65 238 104 126 62 146 C23 165 51 228 94 190'],
+  c: [86, 'C28 157 74 119 59 162 C63 99 -33 308 86 190'],
+  e: [87, 'C26 201 78 148 53 142 C20 130 -29 310 87 190'],
+  h: [134, 'C52 136 120 2 80 27 C54 38 29 172 9 231 C34 185 103 107 83 165 C72 201 49 277 134 190'],
+  i: [62, 'Q22 162 30 142 C15 183 -12 288 62 190', 'M43 101l-3 7'],
+  j: [62, 'Q22 162 32 142 C7 219 -11 339 -55 305 C-82 282 29 230 62 190', 'M45 101l-3 7'],
+  k: [110, 'C37 138 122 -1 76 27 C46 44 31 153 9 231 C63 109 118 130 40 186 C58 244 73 240 110 190'],
+  l: [68, 'C103 79 92 -8 52 39 C24 68 -28 313 68 190'],
+  m: [177, 'Q24 159 31 143 L8 228 C32 181 98 102 73 174 L59 227 C94 166 144 104 126 170 C112 213 104 271 177 190'],
+  o: [97, 'C13 168 39 134 60 146 C15 127 -12 250 35 229 C72 215 96 132 58 146 C24 163 66 218 97 190'],
+  r: [88, 'C42 143 37 108 22 131 C4 157 62 133 55 158 C43 197 14 278 88 190'],
+  s: [86, 'C24 166 53 116 40 145 C31 167 72 201 38 225 C11 244 -10 222 6 214 C29 233 63 219 86 190'],
+  t: [76, 'Q32 153 59 66 C38 120 -35 317 76 190', 'M10 128Q45 125 86 117'],
+  u: [121, 'Q31 151 31 142 C11 194 -12 282 52 197 Q72 167 84 142 C71 188 38 281 121 190'],
+  z: [104, 'C28 128 50 171 78 144 L8 230 C50 201 59 263 104 190']
+};
+function handwriting(word) {
+  const strokes = [];
+  if (word === 'hello') strokes.push([hello, 0]);
+  else {
+    let offset = 0;
+    const marks = [];
+    for (const letter of word) {
+      const [base, accent] = letter.normalize('NFD');
+      const [advance, curve, mark] = letters[base];
+      strokes.push(['M0 190' + curve, offset]);
+      if (mark) marks.push([mark, offset]);
+      if (accent === '\u0301') marks.push(['M51 111L89 76', offset]);
+      offset += advance;
+    }
+    strokes.push(['M0 190 Q18 172 50 164', offset], ...marks);
+  }
+  const points = [];
+  for (const [curve, offset] of strokes) {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', curve);
+    const length = path.getTotalLength();
+    const count = Math.ceil(length / 1.7);
+    for (let i = 0; i <= count; i++) {
+      const p = path.getPointAtLength(i / count * length);
+      const dy = i ? p.y - points.at(-1).y : 0;
+      const weight = length < 10 ? 1.85 : .77 + clamp(dy / 1.7) * 1.38;
+      points.push({x: p.x + offset, y: p.y, weight});
+    }
+  }
+  const xs = points.map(p => p.x), ys = points.map(p => p.y);
+  const left = Math.min(...xs), right = Math.max(...xs);
+  const top = Math.min(...ys), bottom = Math.max(...ys);
+  return {points, width: right - left, height: bottom - top, cx: (left + right) / 2, cy: (top + bottom) / 2};
+}
+function localizedInk() {
+  const language = (navigator.language || 'en').toLowerCase().split('-')[0];
+  const word = Object.hasOwn(greetings, language) ? greetings[language] : 'hello';
+  canvas.setAttribute('aria-label', 'A pen writes “' + word + '” in dots. Drag to draw.');
+  return handwriting(word);
+}
+let greeting = localizedInk();
+window.addEventListener('languagechange', () => {
+  greeting = localizedInk();
+  start = elapsed;
+  resize();
+});
+let spacing, columns, rows, ink, start = 0;
+let traces = [];
+
+// Bell-shaped ridges join by their maximum height, like the app's dot field.
+// The original stroke mask is kept separate so the front view stays crisp.
+function ridgeHeight(weight) {
+  return 4 + 2.2 * weight;
+}
+function stamp(px, py, radius, time, layer) {
+  inkBounds.left = Math.min(inkBounds.left, px);
+  inkBounds.right = Math.max(inkBounds.right, px);
+  inkBounds.top = Math.min(inkBounds.top, py);
+  inkBounds.bottom = Math.max(inkBounds.bottom, py);
+  const width = radius + 1.65 * spacing;
+  const reach = width * 2.3;
+  const peak = ridgeHeight(radius / spacing);
+  for (let j = Math.max(0, Math.floor((py - reach) / spacing)); j < rows && j * spacing <= py + reach; j++) {
+    for (let i = Math.max(0, Math.floor((px - reach) / spacing)); i < columns && i * spacing <= px + reach; i++) {
+      const dx = i * spacing - px, dy = j * spacing - py;
+      const distance2 = dx * dx + dy * dy;
+      const amount = clamp(.5 + (radius - Math.sqrt(distance2)) / spacing);
+      const height = peak * Math.exp(-distance2 / (width * width));
+      const cell = layer[j * columns + i];
+      if (amount > cell.value) {
+        cell.value = amount;
+        cell.time = time;
+      }
+      if (height > cell.z) {
+        cell.z = height;
+        cell.raisedAt = time;
+      }
+    }
+  }
+}
+function locate(p) {
+  return [w / 2 + (p.x - greeting.cx) * letterScale, originY + (p.y - greeting.cy) * letterScale];
+}
+function blank() {
+  dirty = true;
+  inkBounds = {left: w, right: 0, top: h, bottom: 0};
+  ink = Array.from({length: columns * rows}, () => ({value: 0, time: 0, z: 0, raisedAt: 0}));
+}
+function prepare() {
+  spacing = Math.max(3.6, letterScale * 5.2, Math.sqrt(w * h / 49000));
+  columns = Math.ceil(w / spacing);
+  rows = Math.ceil(h / spacing);
+  blank();
+  if (traces.length) {
+    for (const trace of traces) write(trace);
+    return;
+  }
+  greeting.points.forEach((p, i) => {
+    stamp(...locate(p), spacing * p.weight, i / (greeting.points.length - 1), ink);
+  });
+}
+function write(trace) {
+  const [a, b, px, py, weight] = trace;
+  const n = Math.ceil(Math.hypot((px - a) * w, (py - b) * h) / (spacing * .5)) || 1;
+  for (let i = 1; i <= n; i++) {
+    stamp((a + (px - a) * i / n) * w, (b + (py - b) * i / n) * h,
+      spacing * (.7 + weight * 1.1), 0, ink);
+  }
+}
+let previous;
+function mark() {
+  if (traces.length >= 10000) traces.splice(0, 1000);
+  const trace = [...previous, x, y, pressure];
+  // Several input events can arrive between two screen refreshes.
+  pending.push([previous[0] * w, previous[1] * h], [x * w, y * h]);
+  traces.push(trace);
+  write(trace);
+  previous = [x, y];
+}
+function beginStroke() {
+  if (!traces.length) blank();
+  previous = [x, y];
+  mark();
+}
+
+// Redraw the stroke segments collected since the previous frame.
+const pending = [];
+let previousSample = 0;
+function paint() {
+  const t = traces.length || reduced.matches ? 1 : clamp((elapsed - start) / 2400);
+  const progress = t * t * (3 - 2 * t);
+  const sample = Math.floor(progress * (greeting.points.length - 1));
+  // Include separate strokes such as accents and the dot on an i.
+  if (!traces.length && !dirty && sample > previousSample) {
+    for (let i = previousSample; i <= sample; i++) pending.push(locate(greeting.points[i]));
+  }
+  previousSample = sample;
+  // The unmarked grid tilts via CSS. Only reproject the part with raised ink.
+  if (reproject && inkBounds.left <= inkBounds.right) {
+    pending.push([inkBounds.left, inkBounds.top], [inkBounds.right, inkBounds.bottom]);
+  }
+  reproject = false;
+  const pad = Math.ceil(Math.max(30, 11 + 6 * w / cameraZ) * spacing);
+  if (!dirty && !pending.length) return t < 1;
+  let left = w, top = h, right = 0, bottom = 0;
+  for (const [a, b] of pending) {
+    left = Math.min(left, a);
+    top = Math.min(top, b);
+    right = Math.max(right, a);
+    bottom = Math.max(bottom, b);
+  }
+  pending.length = 0;
+  left = dirty ? 0 : Math.floor(left) - pad;
+  top = dirty ? 0 : Math.floor(top) - pad;
+  right = dirty ? w : Math.ceil(right) + pad;
+  bottom = dirty ? h : Math.ceil(bottom) + pad;
+  dirty = false;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(left, top, right - left, bottom - top);
+  ctx.clip();
+  ctx.clearRect(left, top, right - left, bottom - top);
+  // A distant dot can project into the repaint region from a nearby ridge.
+  const margin = 1 + Math.ceil(12 * relief * Math.max(w, h) / cameraZ);
+  const first = Math.max(0, Math.floor(left / spacing) - margin);
+  const end = Math.min(columns, Math.ceil(right / spacing) + margin);
+  for (let j = Math.max(0, Math.floor(top / spacing) - margin); j < rows && j * spacing <= bottom + spacing * margin; j++) {
+    for (let i = first; i < end; i++) {
+      const index = j * columns + i;
+      const d = ink[index];
+      const tone = d.time <= progress ? d.value : 0;
+      const major = i % 5 === 0 && j % 5 === 0;
+      const base = major ? .31 : .15;
+      const z = d.raisedAt <= progress ? d.z * relief : 0;
+      const k = cameraZ / (cameraZ - spacing * z);
+      // Top-left light catches the sloping shoulders as the ink rises.
+      const slope = z ? (d.z * 2 - (ink[index - 1]?.z || 0) - (ink[index - columns]?.z || 0)) : 0;
+      const light = 1 + .26 * relief * Math.tanh(slope);
+      const r = spacing * ((major ? .22 : .154) + (major ? .17 : .236) * tone + .012 * z * (1 - tone));
+      const opacity = base + (1 - base) * tone + .066 * z * (1 - tone);
+      dot(w / 2 + (i * spacing - w / 2) * k, cameraY + (j * spacing - cameraY) * k,
+          r * k, opacity * light);
+    }
+  }
+  ctx.restore();
+  return t < 1;
+}
+resize();
+
+// The demos only change this page.
+function segmented(id, change) {
+  const buttons = document.querySelectorAll('#' + id + ' button');
+  buttons.forEach((button, index) => {
+    button.addEventListener('click', () => {
+      buttons.forEach(item => item.setAttribute('aria-pressed', item === button));
+      change(index);
+    });
+  });
+}
+
+
+
+for (const select of document.querySelectorAll('.action')) {
+  const current = select.value;
+  select.replaceChildren();
+  for (const name of ['Nothing', 'Left click', 'Right click', 'Middle click', 'Back', 'Forward']) {
+    select.add(new Option(name, name, name === current, name === current));
+  }
+}
+const handed = document.querySelector('#left-handed');
+const surface = document.querySelector('#surface');
+const area = document.querySelector('#area');
+const display = document.querySelector('#display');
+const marker = area.querySelector('i');
+function mapDisplays() {
+  const all = display.value === 'all';
+  surface.classList.toggle('single', !all);
+  surface.classList.toggle('second', display.value === 'second');
+  area.children[1].hidden = !all;
+  const size = surface.classList.contains('fill') ? 'full tablet' : 'matching proportions';
+  surface.setAttribute('aria-label', display.selectedOptions[0].text + ', ' + size);
+}
+display.onchange = mapDisplays;
+segmented('fit', index => {
+  surface.classList.toggle('fill', index === 1);
+  mapDisplays();
+});
+mapDisplays();
+function moveMarker(event) {
+  const box = area.getBoundingClientRect();
+  const u = clamp((event.clientX - box.left) / box.width);
+  const v = clamp((event.clientY - box.top) / box.height);
+  marker.style.left = (handed.checked ? 1 - u : u) * 100 + '%';
+  marker.style.top = (handed.checked ? 1 - v : v) * 100 + '%';
+}
+surface.onpointermove = surface.onpointerdown = moveMarker;
+
+</script>
+</body>
+</html>

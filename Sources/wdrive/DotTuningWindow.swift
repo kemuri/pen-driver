@@ -18,7 +18,7 @@ final class DotTuningWindow: NSObject, NSWindowDelegate {
 
     func makeWindow() -> NSWindow {
         let model = model!
-        let host = NSHostingView(rootView: DotTuningView(pen: { model.driver.live }).tint(Theme.accent))
+        let host = NSHostingView(rootView: DotTuningView(pen: { model.driver.live }))
         host.sizingOptions = []
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 340, height: 640),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -66,7 +66,7 @@ private struct DotTuningView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background { WindowMaterialBackground() }
+        .background(SettingsLayout.paper)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .ignoresSafeArea()
     }

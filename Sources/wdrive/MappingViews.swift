@@ -267,12 +267,6 @@ struct TabletSurface: View {
         model.liveContact.inRange ? DotCursor(touching: model.liveContact.touching) : nil
     }
 
-    /// Slightly deeper than the palette's yellow at night; by day, the palette's.
-    fileprivate static let penColor = Color(nsColor: NSColor(name: nil) { appearance in
-        appearance.bestMatch(from: [.aqua, .darkAqua]) == .aqua ? Palette.accent
-                                                                : NSColor(srgbRed: 0xE9 / 255, green: 0xBF / 255, blue: 0, alpha: 1)
-    })
-
     /// Whether a point is on one of the area's edges or corners, which resize it.
     private static func isOnHandle(_ p: CGPoint, of rect: CGRect) -> Bool {
         let corners = [CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.minY),
@@ -337,25 +331,21 @@ struct TabletSurface: View {
                    onSpace: { DotsFullScreen.shared.show(model: model) })
             .allowsHitTesting(false)
 
-        ZStack {
-            SettingsLayout.paper
-            Color.primary.opacity(0.1)
-        }
-        .opacity(0.8)
-        .mask {
-            ZStack(alignment: .topLeading) {
-                Rectangle()
-                ForEach(displays.indices, id: \.self) { i in
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .frame(width: max(displays[i].width, 0), height: max(displays[i].height, 0))
-                        .position(x: displays[i].midX, y: displays[i].midY)
-                        .blendMode(.destinationOut)
+        Color(nsColor: Palette.tabletOverlay).opacity(0.8)
+            .mask {
+                ZStack(alignment: .topLeading) {
+                    Rectangle()
+                    ForEach(displays.indices, id: \.self) { i in
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .frame(width: max(displays[i].width, 0), height: max(displays[i].height, 0))
+                            .position(x: displays[i].midX, y: displays[i].midY)
+                            .blendMode(.destinationOut)
+                    }
                 }
+                .compositingGroup()
             }
-            .compositingGroup()
-        }
-        .contentShape(Rectangle())
-        .onTapGesture(count: 2) { model.resetArea() }
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) { model.resetArea() }
     }
 
     /// A drag location as a point on the tablet, 0...1.
@@ -465,7 +455,7 @@ private struct DisplayLabels: View {
                 Text(displays[i].label)
                     .font(.system(size: 9, weight: .medium, design: .monospaced))
                     .tracking(0.6)
-                    .foregroundStyle(Color(nsColor: Palette.adaptiveInk).opacity(0.5))
+                    .foregroundStyle(Color(nsColor: Palette.adaptiveInk))
                     .lineLimit(1)
                     .truncationMode(.head)
                     // On the display's own paper, so the dots don't run through the letters.
@@ -515,7 +505,7 @@ private struct PenMarker: View {
             let pressed = pressing || live.inRange && (live.tip || live.eraser)
             // Ringed with the background, to stand out on the yellow around it.
             Circle()
-                .fill(TabletSurface.penColor)
+                .fill(Theme.accent)
                 .padding(1.5)
                 .background(Circle().fill(SettingsLayout.paper))
                 .frame(width: 12, height: 12)

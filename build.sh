@@ -7,11 +7,12 @@
 set -euo pipefail
 cd "${0:A:h}"
 
-RELEASE=0; INSTALL=1
+RELEASE=0; INSTALL=1; OUT=build
 for arg in "$@"; do
   case "$arg" in
     --release) RELEASE=1 ;;
     --no-install) INSTALL=0 ;;
+    --stage) OUT=build/release; INSTALL=0 ;;
     *) echo "Unknown option: $arg" >&2; exit 2 ;;
   esac
 done
@@ -20,7 +21,7 @@ if (( RELEASE )); then FLAGS=(--arch arm64 --arch x86_64 -Xswiftc -DWDRIVE_RELEA
 swift build -c release $FLAGS
 BIN="$(swift build -c release $FLAGS --show-bin-path)/wdrive"
 
-APP="build/wdrive.app"
+APP="$OUT/wdrive.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 # SwiftPM records the deployment target as the SDK too, and macOS draws an app's controls for the
@@ -28,7 +29,11 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 MINOS="$(vtool -show-build "$BIN" | awk '/minos/ {print $2; exit}')"
 vtool -set-build-version macos "$MINOS" "$(xcrun --show-sdk-version)" -replace -output "$APP/Contents/MacOS/wdrive" "$BIN"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
-cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+if (( RELEASE )); then
+  swift Scripts/make-icon.swift "$APP/Contents/Resources/AppIcon.icns"
+else
+  cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+fi
 
 # A stable signing identity keeps the Input Monitoring / Accessibility grants across rebuilds.
 IDENTITIES="$(security find-identity -v -p codesigning)"

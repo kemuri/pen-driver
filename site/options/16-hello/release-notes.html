@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Release notes · wdrive</title>
+<meta name="description" content="What’s new in wdrive for Mac.">
+<meta name="theme-color" content="#090909">
+<script>
+try {
+  if (localStorage.getItem('wdrive-theme') === 'light') document.documentElement.dataset.theme = 'light';
+} catch {}
+</script>
+<style>
+  :root {
+    color-scheme: dark;
+    --paper: #090909;
+    --ink: #e9e9e9;
+    --quiet: #acacac;
+    --pen: #ffcd28;
+    --line: #353535;
+    --soft: #181818;
+    --selection: #474747;
+    --overlay: #282828;
+    --action: var(--pen);
+    --edge: clamp(22px, 5vw, 80px);
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --paper: #f2f2f2;
+    --ink: #1b1b1b;
+    --quiet: #5e5e5e;
+    --pen: #e59e00;
+    --line: #d2d2d2;
+    --soft: #e7e7e7;
+    --selection: #5e5e5e;
+    --overlay: #d9d9d9;
+    --action: #855300;
+  }
+  * { box-sizing: border-box }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    margin: 0;
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Helvetica Neue", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, p, figure { margin: 0 }
+  h1, h2 { text-wrap: balance }
+  p { color: var(--quiet); text-wrap: pretty }
+  a, button { color: inherit; font: inherit; cursor: pointer; touch-action: manipulation }
+  a { text-decoration: none }
+  button { background: none; border: 0; padding: 0 }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 5px }
+  svg { width: 20px; height: 20px; flex: none }
+  header, nav, .brand, .github, .download, .round { display: flex; align-items: center }
+  header { justify-content: space-between; padding-block: clamp(10px, 1.8svh, 22px) }
+  nav { gap: 6px }
+  .brand { font-size: 24px; font-weight: 680; letter-spacing: -.065em; gap: 9px }
+  .brand img { background: white; padding: 5.4px; border-radius: 22.5%; display: block }
+  :root[data-theme="light"] .brand img { filter: invert(1) }
+  .github svg { width: 21px; height: 21px }
+  .requirements a:hover { text-decoration: underline; text-underline-offset: .22em }
+  .round { justify-content: center; width: 42px; height: 42px; border-radius: 50% }
+  .round:hover { background: var(--soft) }
+  #theme { margin-right: -11px }
+  :root[data-theme="light"] .sun, :root[data-theme="dark"] .moon { display: none }
+  .download {
+    display: inline-flex; gap: 10px; padding: 0 23px; min-height: 50px;
+    background: var(--pen); color: #1b1b1b; border-radius: 30px;
+    font-size: 16px; font-weight: 590; letter-spacing: -.018em;
+  }
+  .download:hover { filter: brightness(1.09) }
+  .download:active { transform: translateY(1px) }
+
+  header { padding-inline: var(--edge) }
+  main { margin: 9vh auto; width: min(660px,100% - 2 * var(--edge)) }
+  h1 { font-size: clamp(42px,7vw,72px); letter-spacing: -.055em; line-height: 1.05 }
+  article { margin: 52px 0 }
+  article p { color: var(--action); font-weight: 550; font-size: 15px }
+  h2 { font-size: clamp(26px,4vw,36px); letter-spacing: -.035em; margin: 6px 0 16px; line-height: 1.15 }
+  ul { padding-left: 1.2em; color: var(--quiet); font-size: 17px }
+  li { margin-block: 10px; padding-left: .3em }
+  .download { background: var(--ink); color: var(--paper); border-radius: 12px }
+  .home { display: inline-block; margin-bottom: 24px; color: var(--quiet) }
+  .home:hover { color: var(--ink) }
+</style>
+</head>
+<body>
+<header><a class="brand" href="./index.html"><img src="../../../Resources/Contact.svg" width="36" height="36" alt="">wdrive</a><nav><a class="github round" href="https://github.com/kemuri/pen-driver" aria-label="wdrive on GitHub">
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
+  </a><button id="theme" class="round" aria-label="Light mode"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4.3"/><path d="M12 1v2.5m0 17V23M1 12h2.5m17 0H23M4.2 4.2 6 6m12 12 1.8 1.8m-15.6 0L6 18M18 6l1.8-1.8"/></svg><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.9 14.3A9.2 9.2 0 0 1 9.7 3.1a9.2 9.2 0 1 0 11.2 11.2Z"/></svg></button></nav></header>
+<main>
+<a class="home" href="./index.html">← Back to wdrive</a>
+<h1>Release notes</h1>
+<article id="v1.0">
+  <p>Version 1.0</p>
+  <h2>The first release of wdrive</h2>
+  <ul><li>Use your pen as a pointer or draw with pressure, tilt and the eraser in tablet mode.</li><li>Map the tablet to one display or arrange several screens just for the pen.</li><li>Adjust tip feel and tap stability, assign pen buttons and flip the tablet for left-handed use.</li><li>Check the live dot grid and change settings from the Mac menu bar.</li></ul>
+</article>
+<a class="download" href="https://github.com/kemuri/pen-driver/releases/latest/download/wdrive.dmg"><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>Download for Mac</a>
+</main>
+<script>
+const root = document.documentElement;
+const theme = document.querySelector('#theme');
+function updateTheme() {
+  theme.setAttribute('aria-pressed', root.dataset.theme === 'light');
+  document.querySelector('meta[name=theme-color]').content = getComputedStyle(root).getPropertyValue('--paper').trim();
+}
+theme.onclick = () => {
+  root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
+  try { localStorage.setItem('wdrive-theme', root.dataset.theme); } catch {}
+  updateTheme();
+};
+updateTheme();
+</script>
+</body>
+</html>

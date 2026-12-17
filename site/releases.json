@@ -1,0 +1,12 @@
+[
+  {
+    "version": "1.0",
+    "title": "The first release of wdrive",
+    "changes": [
+      "Use your pen as a pointer or draw with pressure, tilt and the eraser in tablet mode.",
+      "Map the tablet to one display or arrange several screens just for the pen.",
+      "Adjust tip feel and tap stability, assign pen buttons and flip the tablet for left-handed use.",
+      "Check the live dot grid and change settings from the Mac menu bar."
+    ]
+  }
+]

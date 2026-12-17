@@ -193,7 +193,7 @@ final class FullScreenDotStore {
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.contentMinSize = NSSize(width: SettingsLayout.panelMinWidth, height: 240)
-        let host = NSHostingView(rootView: FullScreenTuningPanel().tint(Theme.accent))
+        let host = NSHostingView(rootView: FullScreenTuningPanel())
         host.sizingOptions = []
         panel.contentView = host
         panel.delegate = self
