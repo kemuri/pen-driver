@@ -1,0 +1,6 @@
+{
+  "rewrites": [
+    { "source": "/", "destination": "https://kemuri.github.io/wdrive/index.html" },
+    { "source": "/:path*", "destination": "https://kemuri.github.io/wdrive/:path*" }
+  ]
+}

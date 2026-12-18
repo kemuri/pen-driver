@@ -18,9 +18,16 @@ Pages on kemuri/wdrive. The DMG layout uses dmgbuild 2.0.0 via uv.
 The script tests and builds the universal app, signs it, submits the app and DMG
 to Apple, staples both tickets and checks Gatekeeper. It publishes the version
 as a GitHub release with a stable asset name, `wdrive.dmg`. It checks the latest
-download before pushing the two HTML pages, icon, social images, CNAME and .nojekyll to gh-pages.
-The custom domain in `Scripts/site.py` determines the Pages CNAME, canonical URLs and
-social links. Vercel DNS points `wdrive.kemuri.xyz` to `kemuri.github.io`.
+download before pushing the two HTML pages, icon, social images and .nojekyll to gh-pages.
+
+Both addresses serve the same Pages build. Leave the GitHub Pages custom domain
+blank and keep CNAME out of the publishing branch so `https://kemuri.github.io/wdrive/`
+stays available directly. The Vercel project `kemuri/wdrive` serves
+`https://wdrive.kemuri.xyz/` through the rewrites in `Scripts/pages-proxy/vercel.json`.
+Only changes to the routing rules need a Vercel deployment. Deploy that directory
+alone to the existing project. Keep the DNS record pointed at the project's
+recommended CNAME. Canonical and social links use the custom address.
+
 The 1200 × 630 PNGs in `site/options/16-hello/` are the social previews for the
 homepage (`share.png`) and release notes (`share-notes.png`). The site builder writes
 the Open Graph and X card tags for each page.

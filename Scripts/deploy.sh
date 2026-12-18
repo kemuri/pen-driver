@@ -73,7 +73,7 @@ if [[ -n "$branch" ]]; then
   parent=(-p "$(git rev-parse FETCH_HEAD)")
 fi
 tree=$(
-  for name in index.html release-notes.html Contact.svg share.png share-notes.png CNAME .nojekyll; do
+  for name in index.html release-notes.html Contact.svg share.png share-notes.png .nojekyll; do
     blob=$(git hash-object -w "build/site/$name")
     printf '100644 blob %s\t%s\n' "$blob" "$name"
   done | git mktree
