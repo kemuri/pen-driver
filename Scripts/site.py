@@ -94,7 +94,9 @@ updateTheme();
 """
 out = build / "site"
 out.mkdir(parents=True, exist_ok=True)
-base_url = "https://kemuri.github.io/wdrive/"
+domain = "wdrive.kemuri.xyz"
+(out / "CNAME").write_text(domain + "\n")
+base_url = f"https://{domain}/"
 cards = [
     ("index.html", home, "share.png", "wdrive says hello in handwritten dots. A fast, open source pen tablet driver for Mac."),
     ("release-notes.html", notes, "share-notes.png", "The dotted wdrive app icon above the words wdrive and Release notes."),
