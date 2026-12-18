@@ -18,7 +18,10 @@ Pages on kemuri/wdrive. The DMG layout uses dmgbuild 2.0.0 via uv.
 The script tests and builds the universal app, signs it, submits the app and DMG
 to Apple, staples both tickets and checks Gatekeeper. It publishes the version
 as a GitHub release with a stable asset name, `wdrive.dmg`. It checks the latest
-download before pushing only the two HTML pages, icon and .nojekyll to gh-pages.
+download before pushing only the two HTML pages, icon, social images and .nojekyll to gh-pages.
+The 1200 × 630 PNGs in `site/options/16-hello/` are the social previews for the
+homepage (`share.png`) and release notes (`share-notes.png`). The site builder writes
+the Open Graph and X card tags for each page.
 The published chart uses the actual app bundle size. Review CPU and memory
 estimates separately when changing those claims.
 

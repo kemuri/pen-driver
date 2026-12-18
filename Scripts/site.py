@@ -94,7 +94,39 @@ updateTheme();
 """
 out = build / "site"
 out.mkdir(parents=True, exist_ok=True)
-for name, content in [("index.html", home), ("release-notes.html", notes)]:
+base_url = "https://kemuri.github.io/wdrive/"
+cards = [
+    ("index.html", home, "share.png", "wdrive says hello in handwritten dots. A fast, open source pen tablet driver for Mac."),
+    ("release-notes.html", notes, "share-notes.png", "The dotted wdrive app icon above the words wdrive and Release notes."),
+]
+for name, content, image, alt in cards:
+    # Keep both pages' cards in the initial HTML, including the checked-in previews.
+    content = re.sub(r"<!-- Social preview -->.*?<!-- End social preview -->\n", "", content, flags=re.S)
+    title = re.search(r"<title>(.*?)</title>", content)[1]
+    description = re.search(r'<meta name="description" content="([^"]*)"', content)[1]
+    url = base_url if name == "index.html" else base_url + name
+    card = f"""<!-- Social preview -->
+<link rel="canonical" href="{url}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="wdrive">
+<meta property="og:url" content="{url}">
+<meta property="og:title" content="{title}">
+<meta property="og:description" content="{description}">
+<meta property="og:image" content="{base_url}{image}">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{escape(alt)}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:creator" content="@k3muri">
+<meta name="twitter:title" content="{title}">
+<meta name="twitter:description" content="{description}">
+<meta name="twitter:image" content="{base_url}{image}">
+<meta name="twitter:image:alt" content="{escape(alt)}">
+<!-- End social preview -->
+"""
+    content = content.replace('<meta name="theme-color"', card + '<meta name="theme-color"', 1)
+    shutil.copyfile(source / image, out / image)
     if args.sync:
         (source / name).write_text(content)
     (out / name).write_text(content.replace("../../../Resources/Contact.svg", "./Contact.svg"))

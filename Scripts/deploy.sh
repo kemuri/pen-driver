@@ -61,7 +61,7 @@ else
     --title "wdrive $version" --notes-file build/release-notes.md --latest
 fi
 
-# Publish just the four public files. Build a fast-forward commit without checking
+# Publish just the public files. Build a fast-forward commit without checking
 # out gh-pages or changing the user's index. Never force-push over a concurrent deploy.
 curl -fsSL --retry 3 "https://github.com/$repo/releases/latest/download/wdrive.dmg" -o build/downloaded.dmg
 if [[ "$mode" == --publish ]]; then cmp build/release/wdrive.dmg build/downloaded.dmg; fi
@@ -73,7 +73,7 @@ if [[ -n "$branch" ]]; then
   parent=(-p "$(git rev-parse FETCH_HEAD)")
 fi
 tree=$(
-  for name in index.html release-notes.html Contact.svg .nojekyll; do
+  for name in index.html release-notes.html Contact.svg share.png share-notes.png .nojekyll; do
     blob=$(git hash-object -w "build/site/$name")
     printf '100644 blob %s\t%s\n' "$blob" "$name"
   done | git mktree
@@ -98,11 +98,15 @@ for attempt in {1..48}; do
   if curl -fsSL "${url}index.html?rev=$page_commit" -o build/live-index.html 2>/dev/null &&
      cmp -s build/site/index.html build/live-index.html &&
      curl -fsSL "${url}release-notes.html?rev=$page_commit" -o build/live-notes.html &&
-     cmp -s build/site/release-notes.html build/live-notes.html; then
+     cmp -s build/site/release-notes.html build/live-notes.html &&
+     curl -fsSL "${url}share.png?rev=$page_commit" -o build/live-share.png &&
+     cmp -s build/site/share.png build/live-share.png &&
+     curl -fsSL "${url}share-notes.png?rev=$page_commit" -o build/live-share-notes.png &&
+     cmp -s build/site/share-notes.png build/live-share-notes.png; then
     echo "Live at $url"
     exit 0
   fi
   sleep 5
 done
-echo "GitHub Pages has not served both new files yet. Inspect its build status before retrying --pages-only." >&2
+echo "GitHub Pages has not served both pages and share images yet. Inspect its build status before retrying --pages-only." >&2
 exit 1
