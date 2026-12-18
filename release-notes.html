@@ -24,6 +24,7 @@ try {
     --overlay: #282828;
     --action: var(--pen);
     --edge: clamp(22px, 5vw, 80px);
+    --content: 1080px;
   }
   :root[data-theme="light"] {
     color-scheme: light;
@@ -54,7 +55,13 @@ try {
   :focus-visible { outline: 2px solid var(--ink); outline-offset: 5px }
   svg { width: 20px; height: 20px; flex: none }
   header, nav, .brand, .github, .download, .round { display: flex; align-items: center }
+  /* Keep the gradient full bleed while aligning both ends with the footer. */
+  header, .intro { padding-inline: max(var(--edge), (100% - var(--content)) / 2) }
   header { justify-content: space-between; padding-block: clamp(10px, 1.8svh, 22px) }
+  @keyframes fade-in { from { opacity: 0 } }
+  @media (prefers-reduced-motion: no-preference) {
+    header { animation: fade-in 300ms ease-out }
+  }
   nav { gap: 6px }
   .brand { font-size: 24px; font-weight: 680; letter-spacing: -.065em; gap: 9px }
   .brand img { background: white; padding: 5.4px; border-radius: 22.5%; display: block }
@@ -73,7 +80,6 @@ try {
   .download:hover { filter: brightness(1.09) }
   .download:active { transform: translateY(1px) }
 
-  header { padding-inline: var(--edge) }
   main { margin: 9vh auto; width: min(660px,100% - 2 * var(--edge)) }
   h1 { font-size: clamp(42px,7vw,72px); letter-spacing: -.055em; line-height: 1.05 }
   article { margin: 52px 0 }
