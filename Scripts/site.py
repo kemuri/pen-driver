@@ -56,7 +56,6 @@ for r in releases:
   <ul>{changes}</ul>
 </article>""")
 notes = head + """
-  header { padding-inline: var(--edge) }
   main { margin: 9vh auto; width: min(660px,100% - 2 * var(--edge)) }
   h1 { font-size: clamp(42px,7vw,72px); letter-spacing: -.055em; line-height: 1.05 }
   article { margin: 52px 0 }
